@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=202612021300">
+<link rel="stylesheet" href="style.css?v=202612021330">
 <style>html,body{margin:0}[hidden]{display:none!important}</style>
 <script>try{var t=localStorage.getItem('alm-tema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
@@ -83,19 +83,19 @@
     <!-- ===== Home: scelta della sezione ===== -->
     <section id="home" class="home">
       <div class="pagehead">
-        <div class="ph-title"><span class="eyebrow" id="homeDate"></span><h1 id="homeHello">Su cosa lavori oggi?</h1></div>
+        <div class="ph-title"><h1 id="homeHello">Su cosa lavori oggi?</h1><p class="ph-sub" id="homeDate"></p></div>
       </div>
       <div class="homegrid">
         <button class="seccard a" type="button" data-go="A">
           <span class="sc-top">
-            <span class="sc-txt"><span class="eyebrow">Sezione A</span><span class="sc-name">Gestione sfridi</span><span class="sc-sub">Trova, preleva e carica lastre, tondi e tubi</span></span>
+            <span class="sc-txt"><span class="sc-name"><span class="secbadge">A</span>Gestione sfridi</span><span class="sc-sub">Trova, preleva e carica lastre, tondi e tubi</span></span>
             <span class="sc-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
           </span>
           <span class="sc-stats" id="homeA"></span>
         </button>
         <button class="seccard b" type="button" data-go="B">
           <span class="sc-top">
-            <span class="sc-txt"><span class="eyebrow">Sezione B</span><span class="sc-name">Inventario</span><span class="sc-sub">Conta a vista le giacenze esportate da G7 Suite</span></span>
+            <span class="sc-txt"><span class="sc-name"><span class="secbadge b">B</span>Inventario</span><span class="sc-sub">Conta a vista le giacenze esportate da G7 Suite</span></span>
             <span class="sc-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
           </span>
           <span class="sc-inv" id="homeB"><span class="sc-note">Carico gli inventari…</span></span>
@@ -111,7 +111,7 @@
     <!-- ===== Sezione A: gestione sfridi ===== -->
     <section id="secA" class="section" hidden>
       <div class="pagehead">
-        <div class="ph-title"><span class="eyebrow">Sezione A · Semilavorati plastici e metallici</span><h1>Magazzino sfridi</h1></div>
+        <div class="ph-title"><h1><span class="secbadge" aria-hidden="true">A</span>Magazzino sfridi</h1><p class="ph-sub">Semilavorati plastici e metallici: lastre, tondi e tubi</p></div>
         <div class="ph-actions">
           <button class="btn" id="btnExport" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Scarica Excel</button>
           <button class="btn primary fab" id="btnLoad" type="button" aria-label="Carica sfrido"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Carica sfrido</span></button>
@@ -204,7 +204,7 @@
     <!-- ===== Sezione B: inventario ===== -->
     <section id="secB" class="section" hidden>
       <div class="pagehead" id="invHead">
-        <div class="ph-title"><span class="eyebrow">Sezione B · Inventario da G7 Suite</span><h1>Inventario</h1></div>
+        <div class="ph-title"><h1><span class="secbadge b" aria-hidden="true">B</span>Inventario</h1><p class="ph-sub">Conteggio delle giacenze esportate da G7 Suite</p></div>
       </div>
       <section id="p-inv" class="panel" hidden></section>
     </section>
@@ -212,7 +212,7 @@
     <!-- ===== Utenti (solo responsabile) ===== -->
     <section id="secU" class="section" hidden>
       <div class="pagehead">
-        <div class="ph-title"><span class="eyebrow">Responsabile</span><h1>Utenti e accessi</h1></div>
+        <div class="ph-title"><h1>Utenti e accessi</h1><p class="ph-sub">Solo per il responsabile: attivazioni, nomi e ruoli</p></div>
       </div>
       <section id="p-usr" class="panel" hidden>
         <p class="intro" id="usrHint">Chi entra per la prima volta resta in attesa finché non lo attivi qui. Per aggiungere una persona: Supabase → Authentication → Users → “Invite user” (vedi la guida nel README).</p>
@@ -237,13 +237,13 @@
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script defer src="config.js?v=202612021300"></script>
-<script defer src="demo-data.js?v=202612021300"></script>
-<script defer src="demo.js?v=202612021300"></script>
-<script defer src="app.js?v=202612021300"></script>
-<script defer src="inventario-xlsx.js?v=202612021300"></script>
-<script defer src="inventario-peso.js?v=202612021300"></script>
-<script defer src="inventario-store.js?v=202612021300"></script>
-<script defer src="inventario.js?v=202612021300"></script>
+<script defer src="config.js?v=202612021330"></script>
+<script defer src="demo-data.js?v=202612021330"></script>
+<script defer src="demo.js?v=202612021330"></script>
+<script defer src="app.js?v=202612021330"></script>
+<script defer src="inventario-xlsx.js?v=202612021330"></script>
+<script defer src="inventario-peso.js?v=202612021330"></script>
+<script defer src="inventario-store.js?v=202612021330"></script>
+<script defer src="inventario.js?v=202612021330"></script>
 </body>
 </html>
