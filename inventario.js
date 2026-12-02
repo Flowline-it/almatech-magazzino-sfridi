@@ -5,7 +5,10 @@
  * ===================================================================== */
 (function () {
   'use strict';
-  const H = 204;                 // altezza fissa di una riga in lista (px): serve alla lista "a finestra"
+  // altezza fissa di una riga in lista (px): serve alla lista "a finestra".
+  // Su schermi larghi (iPad orizzontale, PC) la riga è compatta, su telefono è una scheda alta.
+  const LARGO = 900, H_LARGO = 92, H_STRETTO = 224;
+  let H = innerWidth >= LARGO ? H_LARGO : H_STRETTO;
   const BUFFER = 6;              // righe disegnate in più sopra e sotto lo schermo
   const POLL_MS = 20000;
   const STATI = {da: 'Da verificare', ok: 'OK', diff: 'Diverso', nt: 'Non trovato'};
@@ -25,14 +28,23 @@
   const root = () => $('p-inv');
 
   /* ------------------------------ avvio ------------------------------ */
-  async function apri() {
+  function preparaStore() {
     if (!I.store || I.userId !== (S.user && S.user.id)) {
       fermaPoll(); Object.assign(I, {cur: null, rows: [], byN: new Map(), view: []});
       I.userId = S.user && S.user.id;
       I.store = S.demo ? window.InvStore.demo() : window.InvStore.supabase(S.sb);
     }
+  }
+  async function apri() {
+    preparaStore();
     if (I.cur) { disegnaDettaglio(); return; }
     await caricaElenco();
+  }
+  /* per la home: elenco degli inventari, il più recente per primo */
+  async function riassunto() {
+    preparaStore();
+    const l = await I.store.elenco();
+    return [...l].sort((a, b) => String(b.creato_il || '').localeCompare(String(a.creato_il || '')));
   }
   async function caricaElenco() {
     root().innerHTML = '<p class="calc">Carico gli inventari…</p>';
@@ -43,15 +55,18 @@
   /* ------------------------------ elenco ------------------------------ */
   function disegnaElenco() {
     const resp = S.resp;
-    const card = s => `<article class="inv-sess" data-id="${esc(s.id)}">
-      <div><b>${esc(s.nome_file)}</b>
-        <div class="calc">Creato il ${esc(quandoLungo(s.creato_il))} da ${esc(s.creato_da || '—')}${s.stato === 'chiuso' ? ` · chiuso il ${esc(quandoLungo(s.chiuso_il))}` : ''}</div>
-        <div class="calc">${fi(s.contate || 0)} articoli contati su ${fi(s.n_righe)}</div></div>
-      <div class="inv-sess-act"><span class="tag ${s.stato === 'chiuso' ? 'ok' : 'warn'}">${s.stato === 'chiuso' ? 'chiuso' : 'aperto'}</span>
-        <button class="btn primary small" data-apri="${esc(s.id)}" type="button">${s.stato === 'chiuso' ? 'Consulta' : 'Conta'}</button>
-        ${resp ? `<button class="btn ghost small danger" data-del="${esc(s.id)}" type="button">Elimina</button>` : ''}</div></article>`;
+    const card = s => {
+      const c = s.contate || 0, n = s.n_righe || 0, p = n ? Math.round(c / n * 100) : 0, chiuso = s.stato === 'chiuso';
+      return `<article class="inv-sess" data-id="${esc(s.id)}">
+      <div class="inv-sess-h"><b>${esc(s.nome_file)}</b><span class="tag ${chiuso ? 'ok' : 'warn'}">${chiuso ? 'chiuso' : 'aperto'}</span></div>
+      <div class="inv-sess-n"><b>${fi(c)}</b><span>/ ${fi(n)} articoli contati</span></div>
+      <div class="inv-bar"><i style="width:${p}%;min-width:${p ? 44 : 0}px">${p}%</i></div>
+      <div class="calc">Creato il ${esc(quandoLungo(s.creato_il))} da ${esc(s.creato_da || '—')}${chiuso ? ` · chiuso il ${esc(quandoLungo(s.chiuso_il))}` : ''}</div>
+      <div class="inv-sess-act"><button class="btn primary" data-apri="${esc(s.id)}" type="button">${chiuso ? 'Consulta' : 'Continua a contare'}</button>
+        ${resp ? `<button class="btn ghost danger" data-del="${esc(s.id)}" type="button">Elimina</button>` : ''}</div></article>`;
+    };
     root().innerHTML = `
-      <div class="importbox${resp ? '' : ' respOnly'}">
+      <div class="card importbox${resp ? '' : ' respOnly'}">
         <div style="display:grid;gap:4px;min-width:0"><b>Nuovo inventario da un export di G7</b>
           <span class="calc">1. In G7 esporta l'elenco articoli in Excel. 2. Caricalo qui: leggo depositi, gruppi e articoli e creo l'inventario. 3. Chi conta lo fa da telefono. 4. Alla fine scarichi un Excel con la stessa struttura di quello di G7, con le sole giacenze corrette, da reimportare in G7.</span></div>
         <div class="topactions"><label class="btn primary" for="invFile">Importa export G7…</label>
@@ -119,7 +134,7 @@
           <button class="btn primary small" id="invRiep" type="button">${chiuso ? 'Riepilogo ed export' : 'Riepilogo e chiusura'}</button></div>
       </div>
       ${chiuso ? '<div class="notice"><b>Inventario chiuso.</b> Si può consultare e scaricare, ma non modificare.</div>' : ''}
-      <div class="inv-prog"><div class="inv-bar"><i id="invBar"></i></div><span id="invProgTxt"></span></div>
+      <div class="inv-prog"><div class="inv-prog-h"><span id="invProgTxt"></span><span class="inv-stats" id="invStats"></span></div><div class="inv-bar"><i id="invBar"></i></div></div>
       <div class="inv-filters">
         <input class="search" id="invQ" type="search" placeholder="Cerca codice o descrizione…" aria-label="Cerca" value="${esc(I.f.q)}" autocomplete="off">
         <select id="invDep" aria-label="Deposito">${opzioni(deps, 'Tutti i depositi', I.f.dep)}</select>
@@ -149,12 +164,13 @@
   }
   function aggiornaProgresso() {
     // Almatech: si verificano TUTTI gli articoli, anche con giacenza 0
-    let fatti = 0, totG = 0, fattiG = 0;
-    for (const r of I.rows) { if (r.st !== 'da') fatti++; if (r.g7 !== 0) { totG++; if (r.st !== 'da') fattiG++; } }
+    let fatti = 0, totG = 0, fattiG = 0; const per = {ok: 0, diff: 0, nt: 0};
+    for (const r of I.rows) { if (r.st !== 'da') { fatti++; per[r.st] = (per[r.st] || 0) + 1; } if (r.g7 !== 0) { totG++; if (r.st !== 'da') fattiG++; } }
     const tot = I.rows.length; I.tot = tot; I.fatti = fatti;
     const p = tot ? Math.round(fatti / tot * 100) : 0;
-    $('invBar').style.width = p + '%';
-    $('invProgTxt').innerHTML = `<b>${fi(fatti)} / ${fi(tot)}</b> articoli verificati · con giacenza: ${fi(fattiG)} / ${fi(totG)}`;
+    const bar = $('invBar'); bar.style.width = p + '%'; bar.style.minWidth = p ? '44px' : '0'; bar.textContent = p + '%';
+    $('invProgTxt').innerHTML = `<b>${fi(fatti)}</b> / ${fi(tot)} articoli verificati · con giacenza: ${fi(fattiG)} / ${fi(totG)}`;
+    $('invStats').innerHTML = `<span class="s-ok">${fi(per.ok)} OK</span><span class="s-diff">${fi(per.diff)} diversi</span><span class="s-nt">${fi(per.nt)} non trovati</span>`;
   }
 
   /* lista "a finestra": disegna solo le righe che si vedono (12.000 righe tutte insieme bloccherebbero il telefono) */
@@ -445,7 +461,11 @@
     if (e.target.id === 'invQ') { clearTimeout(tq); tq = setTimeout(() => { I.f.q = e.target.value; filtra(); }, 120); }
   });
   addEventListener('scroll', () => { if (I.cur && !root().hidden) programma(); }, {passive: true});
-  addEventListener('resize', () => { if (I.cur && !root().hidden) programma(); });
+  addEventListener('resize', () => {
+    const h = innerWidth >= LARGO ? H_LARGO : H_STRETTO;
+    if (h !== H) { H = h; if (I.cur && !root().hidden && $('invList')) filtraMantenendoPosizione(); return; }
+    if (I.cur && !root().hidden) programma();
+  });
 
-  window.Inventario = {apri, _stato: I};
+  window.Inventario = {apri, riassunto, _stato: I};
 })();
