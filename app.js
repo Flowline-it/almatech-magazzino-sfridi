@@ -76,6 +76,7 @@ function show(view) {
   $('gate').hidden = view !== 'gate';
   $('app').hidden = view !== 'app';
   $('topActions').hidden = view !== 'app';
+  if (view !== 'app') { $('tabs').hidden = true; $('secPill').hidden = true; document.body.dataset.sec = 'home'; }
 }
 function gate(title, text, actions) {
   $('gate').innerHTML = `<h2>${esc(title)}</h2><p>${esc(text)}</p>${actions || ''}`;
@@ -125,21 +126,54 @@ function refresh(...tables) {
 }
 
 /* ---------------- render ---------------- */
+const ICO = {
+  lot: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 4v16"/></svg>',
+  pz: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>',
+  kg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l2 12H4z"/><circle cx="12" cy="5" r="2"/></svg>',
+  eur: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 8.5a4 4 0 1 0 0 7M7 11h6M7 13.5h6"/></svg>',
+};
+/* barra a segmenti: parts = [[quota 0..1, classe], ...] */
+function segbar(parts, n = 18) {
+  let h = '', fatti = 0, acc = 0;
+  parts.forEach(([q, cls]) => { acc += q; const fino = Math.round(acc * n); for (; fatti < fino; fatti++) h += `<i class="${cls}"></i>`; });
+  for (; fatti < n; fatti++) h += '<i></i>';
+  return `<div class="segbar" aria-hidden="true">${h}</div>`;
+}
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 function renderKPI() {
   const act = S.lots.filter(l => l.pz > 0);
   let kg = 0, eur = 0, nd = 0; act.forEach(l => { const w = wTot(l), v = val(l); if (w == null) nd++; else kg += w; if (v != null) eur += v; });
   const pz = act.reduce((a, l) => a + l.pz, 0);
-  const noPrice = S.mats.filter(m => m.p == null).length;
+  const pzF = f => act.filter(l => l.f === f).reduce((a, l) => a + l.pz, 0);
+  const [pL, pT, pU] = ['LASTRA', 'TONDO', 'TUBO'].map(pzF);
+  const aperti = l => l.fl.length && !l.ok;
+  const puliti = act.filter(l => !aperti(l)).length;
+  const conPeso = act.length - nd;
+  const veri = S.mats.filter(m => m.p != null && !m.esempio).length, nMat = S.mats.length;
   const example = S.mats.some(m => m.esempio);
+  const pv = pct(veri, nMat);
   $('kpis').innerHTML = `
-    <div class="kpi"><span class="eyebrow">Lotti a magazzino</span><b class="num">${nf0.format(act.length)}</b><small>${S.lots.length - act.length} esauriti</small></div>
-    <div class="kpi"><span class="eyebrow">Pezzi</span><b class="num">${nf0.format(pz)}</b><small>lastre, tondi e tubi</small></div>
-    <div class="kpi"><span class="eyebrow">Peso</span><b class="num">${nf0.format(kg)} kg</b><small>${nd ? nd + ' lotti senza peso specifico' : 'da volume × peso specifico'}</small></div>
-    <div class="kpi"><span class="eyebrow">Valore</span><b class="num">${nf0.format(eur)} €</b><small>${example ? '<span class="tag warn">contiene prezzi di esempio</span>' : (noPrice ? `${noPrice} materiali senza prezzo` : '<span class="tag ok">prezzi Almatech</span>')}</small></div>`;
-  const open = S.lots.filter(l => l.fl.length && !l.ok).length;
+    <div class="kpi"><div class="kpi-h"><span>${ICO.lot}Lotti a magazzino</span></div>
+      <div class="kpi-v"><b>${nf0.format(act.length)}</b><span class="pillstat">${S.lots.length - act.length} esauriti</span></div>
+      <div class="kpi-f"><span>Senza segnalazioni</span><span><b>${nf0.format(puliti)}</b> / ${pct(puliti, act.length)}%</span></div>
+      ${segbar([[act.length ? puliti / act.length : 0, 'on']])}</div>
+    <div class="kpi"><div class="kpi-h"><span>${ICO.pz}Pezzi</span></div>
+      <div class="kpi-v"><b>${nf0.format(pz)}</b></div>
+      <div class="legend"><span><i></i>Lastre ${nf0.format(pL)}</span><span><i class="on2"></i>Tondi ${nf0.format(pT)}</span><span><i class="on3"></i>Tubi ${nf0.format(pU)}</span></div>
+      ${segbar(pz ? [[pL / pz, 'on'], [pT / pz, 'on2'], [pU / pz, 'on3']] : [])}</div>
+    <div class="kpi"><div class="kpi-h"><span>${ICO.kg}Peso</span></div>
+      <div class="kpi-v"><b>${nf0.format(kg)}<small>kg</small></b>${nd ? `<span class="pillstat warn">${nd} senza peso</span>` : '<span class="pillstat ok">completo</span>'}</div>
+      <div class="kpi-f"><span>Lotti con peso calcolato</span><span><b>${nf0.format(conPeso)}</b> / ${pct(conPeso, act.length)}%</span></div>
+      ${segbar([[act.length ? conPeso / act.length : 0, 'on']])}</div>
+    <div class="kpi"><div class="kpi-h"><span>${ICO.eur}Valore di magazzino</span>${example ? '<span class="tag warn">prezzi di esempio</span>' : ''}</div>
+      <div class="kpi-v"><b>${nf0.format(eur)}<small>€</small></b></div>
+      <div class="target"><div class="target-bar"><span style="width:${pv}%">${pv}%</span></div>
+        <div class="kpi-f"><span>Prezzi reali inseriti</span><span><b>${veri}</b> / ${nMat} materiali</span></div></div></div>`;
+  const open = S.lots.filter(aperti).length;
   $('chkCount').textContent = open || '';
   const waiting = S.users.filter(u => !u.attivo).length;
   $('usrCount').textContent = waiting || '';
+  renderHomeA(act.length, kg, open, waiting);
 }
 
 let F = {forma: '', q: '', fit: null};
@@ -161,18 +195,21 @@ function visibleLots() {
 }
 function renderRows() {
   const list = visibleLots(), tb = $('rows');
-  if (!list.length) tb.innerHTML = `<tr><td colspan="8" class="empty">${F.fit ? 'Nessuno sfrido abbastanza grande per questa misura. Serve materia prima nuova.' : (S.lots.length ? 'Nessun lotto corrisponde alla ricerca.' : 'Il magazzino è vuoto. Usa “+ Carica sfrido” per registrare il primo pezzo.')}</td></tr>`;
+  if (!list.length) tb.innerHTML = `<tr><td colspan="9" class="empty">${F.fit ? 'Nessuno sfrido abbastanza grande per questa misura. Serve materia prima nuova.' : (S.lots.length ? 'Nessun lotto corrisponde alla ricerca.' : 'Il magazzino è vuoto. Usa “+ Carica sfrido” per registrare il primo pezzo.')}</td></tr>`;
   else tb.innerHTML = list.map((l, i) => {
     const w = wTot(l), v = val(l), c = colorOf(l.m), best = F.fit && i === 0;
+    const flag = l.fl.length && !l.ok ? `<span class="flag" title="${esc(l.fl.join(' · '))}">!</span> ` : '';
+    const sum = [l.c, l.pz + ' pz', w == null ? 'peso n.d.' : nf1.format(w) + ' kg', v == null ? '' : nf0.format(v) + ' €', l.ub].filter(Boolean).join(' · ');
     return `<tr class="${best ? 'best' : ''} ${l.pz <= 0 ? 'zero' : ''}">
-      <td class="code">${esc(l.c)}</td>
-      <td><span class="mat">${shapeSvg(l)}${c ? `<span class="dot" style="background:${c}"></span>` : ''}<span>${esc(l.m)}${best ? ' <span class="tag ok">più adatto</span>' : ''}</span></span></td>
-      <td class="mono num">${misura(l)}</td>
-      <td class="r num"><b>${l.pz}</b></td>
-      <td class="r num">${w == null ? '<span class="tag warn">n.d.</span>' : nf1.format(w)}</td>
-      <td class="r num">${v == null ? '–' : nf0.format(v)}</td>
-      <td>${esc(l.ub)}</td>
-      <td class="r" style="white-space:nowrap">${l.fl.length && !l.ok ? `<span class="flag" title="${esc(l.fl.join(' · '))}">!</span> ` : ''}<button class="btn small" data-pick="${esc(l.c)}" type="button">${l.pz > 0 ? 'Preleva' : 'Correggi'}</button></td>
+      <td class="code c-code">${esc(l.c)}</td>
+      <td class="c-mat"><span class="mat">${shapeSvg(l)}${c ? `<span class="dot" style="background:${c}"></span>` : ''}<span>${esc(l.m)}${best ? ' <span class="tag ok">più adatto</span>' : ''}</span></span></td>
+      <td class="mis num c-mis">${misura(l)}</td>
+      <td class="r num c-meta"><b>${l.pz}</b></td>
+      <td class="r num c-meta">${w == null ? '<span class="tag warn">n.d.</span>' : nf1.format(w)}</td>
+      <td class="r num c-meta">${v == null ? '–' : nf0.format(v)}</td>
+      <td class="c-meta">${esc(l.ub)}</td>
+      <td class="c-sum">${flag}${esc(sum)}</td>
+      <td class="r c-act" style="white-space:nowrap"><span class="c-meta-inline">${flag}</span><button class="btn small" data-pick="${esc(l.c)}" type="button">${l.pz > 0 ? 'Preleva' : 'Correggi'}</button></td>
     </tr>`;
   }).join('');
   const act = list.filter(l => l.pz > 0);
@@ -490,11 +527,89 @@ async function importFile(file) {
 }
 
 /* ---------------- eventi ---------------- */
-$('tabs').addEventListener('click', e => {
-  const b = e.target.closest('[data-tab]'); if (!b) return;
-  document.querySelectorAll('#tabs [data-tab]').forEach(x => x.setAttribute('aria-selected', x === b));
-  ['mag', 'mov', 'mat', 'inv', 'chk', 'usr'].forEach(t => $('p-' + t).hidden = t !== b.dataset.tab);
-  if (b.dataset.tab === 'inv' && window.Inventario) window.Inventario.apri();
+/* ---------------- navigazione: home → sezione A (sfridi) / B (inventario) / utenti ---------------- */
+const SEZ = {
+  A: {nome: 'Gestione sfridi', badge: 'A', schede: ['mag', 'mov', 'mat', 'chk'], hash: '#sfridi'},
+  B: {nome: 'Inventario', badge: 'B', schede: ['inv'], hash: '#inventario'},
+  U: {nome: 'Utenti', badge: 'U', schede: ['usr'], hash: '#utenti'},
+};
+const NAV = {sec: 'home', tab: {A: 'mag', B: 'inv', U: 'usr'}};
+function secDaHash() {
+  const h = location.hash.split('/');
+  const sec = Object.keys(SEZ).find(k => SEZ[k].hash === h[0]);
+  return sec ? [sec, SEZ[sec].schede.includes(h[1]) ? h[1] : null] : ['home', null];
+}
+function go(sec, tab) {
+  if (!SEZ[sec]) sec = 'home';
+  if (sec === 'U' && !S.resp) sec = 'home';
+  const cambiaSez = sec !== NAV.sec;
+  NAV.sec = sec; if (tab && sec !== 'home') NAV.tab[sec] = tab;
+  document.body.dataset.sec = sec;
+  $('home').hidden = sec !== 'home';
+  ['A', 'B', 'U'].forEach(k => $('sec' + k).hidden = k !== sec);
+  const nav = $('tabs'); nav.hidden = sec === 'home';
+  const attiva = sec === 'home' ? '' : NAV.tab[sec];
+  nav.querySelectorAll('[data-tab]').forEach(b => { b.hidden = b.dataset.sec !== sec; b.setAttribute('aria-selected', b.dataset.tab === attiva); });
+  ['mag', 'mov', 'mat', 'chk', 'inv', 'usr'].forEach(t => $('p-' + t).hidden = t !== attiva);
+  document.body.classList.toggle('una-scheda', sec !== 'home' && SEZ[sec].schede.length < 2);
+  $('secPill').hidden = sec === 'home';
+  if (sec !== 'home') { $('secPillBadge').textContent = SEZ[sec].badge; $('secPillBadge').className = 'secbadge' + (sec === 'A' ? '' : ' b'); $('secPillName').textContent = SEZ[sec].nome; }
+  document.querySelectorAll('#secSwitch [data-go]').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === sec));
+  const voluto = sec === 'home' ? '' : SEZ[sec].hash + (SEZ[sec].schede.length > 1 && attiva !== SEZ[sec].schede[0] ? '/' + attiva : '');
+  if (location.hash !== voluto) { try { history[cambiaSez ? 'pushState' : 'replaceState'](null, '', voluto || location.pathname + location.search); } catch (e) { /* pagina dentro un riquadro che non permette di cambiare indirizzo */ } }
+  if (sec === 'B' && window.Inventario) window.Inventario.apri();
+  if (sec === 'home') renderHomeB();
+  if (cambiaSez) scrollTo(0, 0);
+}
+addEventListener('popstate', () => { if (S.loaded) { const [s, t] = secDaHash(); go(s, t); } });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(NAV.sec, b.dataset.tab); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b && S.loaded) go(b.dataset.go); });
+$('goHome').onclick = () => { if (S.loaded) go('home'); };
+$('secPill').onclick = () => go('home');
+
+/* ---------------- home ---------------- */
+function renderHomeA(lotti, kg, open, waiting) {
+  $('homeA').innerHTML = `<span class="sc-stat"><b>${nf0.format(lotti)}</b><small>lotti</small></span>
+    <span class="sc-stat"><b>${nf0.format(kg)}</b><small>kg a magazzino</small></span>
+    <span class="sc-stat${open ? ' hl' : ''}"><b>${open}</b><small>da verificare</small></span>`;
+  $('homeU').textContent = waiting ? `${waiting} ${waiting === 1 ? 'persona in attesa' : 'persone in attesa'} di attivazione` : 'Attiva le persone nuove e assegna i ruoli';
+  const nome = (S.prof && S.prof.nome) || '';
+  $('homeDate').textContent = new Date().toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'}) + (nome ? ' · ' + nome : '');
+}
+async function renderHomeB() {
+  const box = $('homeB'); if (!window.Inventario || !S.user) return;
+  let sess;
+  try { sess = await window.Inventario.riassunto(); } catch (e) { box.innerHTML = `<span class="sc-note">Non riesco a leggere gli inventari.</span>`; return; }
+  const aperti = sess.filter(x => x.stato !== 'chiuso');
+  const s = aperti[0];
+  if (!s) {
+    box.innerHTML = `<span class="sc-note">${sess.length ? `Nessun inventario aperto · ${sess.length} ${sess.length === 1 ? 'chiuso' : 'chiusi'}` : 'Nessun inventario ancora.'} ${S.resp ? 'Si parte importando l\'export di G7.' : 'Il responsabile deve prima importare l\'export di G7.'}</span>`;
+    return;
+  }
+  const c = s.contate || 0, n = s.n_righe || 0, p = pct(c, n);
+  box.innerHTML = `<span class="row"><b>${esc(s.nome_file)}</b><span>${nf0.format(c)} / ${nf0.format(n)}</span></span>
+    <span class="target-bar"><span style="width:${p}%">${p}%</span></span>
+    <span class="sc-note">Inventario aperto${aperti.length > 1 ? ` · altri ${aperti.length - 1} aperti` : ''}</span>`;
+}
+
+/* ---------------- tema chiaro / scuro ---------------- */
+const scuroDiSistema = matchMedia('(prefers-color-scheme: dark)');
+function segnaTema() {
+  const t = document.documentElement.dataset.theme || (scuroDiSistema.matches ? 'dark' : 'light');
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeSet === t));
+}
+document.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.themeSet;
+  try { localStorage.setItem('alm-tema', b.dataset.themeSet); } catch (e) { /* memoria del browser non disponibile */ }
+  segnaTema();
+});
+scuroDiSistema.addEventListener('change', segnaTema); segnaTema();
+
+/* ---------------- forma del pezzo (pulsanti → select nascosto) ---------------- */
+$('fFormaSeg').addEventListener('click', e => {
+  const b = e.target.closest('[data-forma]'); if (!b) return;
+  $('fFormaSeg').querySelectorAll('[data-forma]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  $('fForma').value = b.dataset.forma; $('fForma').onchange();
 });
 $('formaChips').addEventListener('click', e => {
   const b = e.target.closest('[data-f]'); if (!b) return;
@@ -602,11 +717,13 @@ async function enter(session) {
   S.prof = prof; S.resp = prof.ruolo === 'responsabile';
   document.body.classList.toggle('resp', S.resp);
   $('whoName').textContent = prof.nome || S.user.email;
-  $('whoRole').textContent = S.resp ? 'responsabile' : 'operatore';
+  $('whoRole').textContent = S.resp ? 'Responsabile' : 'Operatore';
+  $('whoInit').textContent = (prof.nome || S.user.email).replace(/[^\p{L}\s.@_-]/gu, '').split(/[\s.@_-]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('');
   try {
     await Promise.all([loadLots(), loadMats(), loadMovs(), loadUsers()]);
   } catch (e) { gate('Errore di collegamento', errMsg(e)); sync('off', 'Non collegato'); return; }
   S.loaded = true; show('app'); markDemoRole(); renderAll(); startLive();
+  { const [sz, tb] = secDaHash(); NAV.sec = null; go(sz, tb); }
 }
 function leave() {
   stopLive();

@@ -28,6 +28,7 @@ Nella scheda *Utenti* c'è anche `nuovo.utente@demo.it`, in attesa di attivazion
 
 ### Percorso consigliato per mostrarla
 
+0. **La home**: dopo l'accesso si sceglie la sezione, *A · Gestione sfridi* o *B · Inventario* (il responsabile vede anche *Utenti e accessi*). Il logo Almatech riporta sempre qui; da PC si passa da una sezione all'altra anche con il selettore A/B in alto.
 1. I numeri in alto: 278 lotti, 580 pezzi, circa 4.217 kg ricavati dai 25 file Excel.
 2. **Trova lo sfrido giusto**: lastra, spessore 20, larghezza 150, lunghezza 300 → il primo risultato è il più adatto.
 3. **Preleva → Taglio con avanzo** su un tondo: l'avanzo rientra da solo con un nuovo codice.
@@ -49,7 +50,7 @@ Nella scheda *Utenti* c'è anche `nuovo.utente@demo.it`, in attesa di attivazion
 
 Non è collegata a G7 Suite (scelta concordata, ottobre 2026).
 
-## Inventario (scheda **Inventario**)
+## Inventario (sezione **B · Inventario**)
 
 Flusso: **export da G7 → import nell'app → conteggio da telefono → chiusura → Excel per G7**. Specifica completa in `docs/SPEC-INVENTARIO.md`.
 
@@ -66,13 +67,19 @@ npm i jszip
 node tools/test_inventario_xlsx.js dati-locali/export_g7_26_11_2026.xlsx
 ```
 
+## Aspetto e navigazione
+
+- **Home con due sezioni**: *A · Gestione sfridi* (Magazzino, Movimenti, Materiali e prezzi, Da verificare) e *B · Inventario*. *Utenti* è una terza voce, solo per il responsabile. L'indirizzo cambia con la sezione (`#sfridi`, `#inventario`, `#utenti`), quindi il tasto Indietro del telefono e i preferiti funzionano.
+- **Stile**: card bianche su fondo chiaro, menu a pillole, numeri grandi, barre a segmenti; colori e logo Almatech (`img/`). C'è il tema scuro (luna/sole in alto; senza scelta segue il telefono o il PC).
+- **Telefono** (sotto 760 px): menu della sezione in basso, pulsante tondo “+” per caricare uno sfrido, lotti come schede, finestre che salgono dal basso. Nell'inventario, sopra i 900 px gli articoli diventano righe compatte con i pulsanti a destra (comodo su iPad orizzontale e PC).
+
 ## Com'è fatta
 
 | Parte | File | Cosa |
 |---|---|---|
 | Pagina web | `index.html`, `style.css`, `app.js` | Sito statico, nessuna compilazione. Librerie da CDN: SheetJS 0.18.5 (Excel), supabase-js 2.45.4 (solo modalità Supabase) |
 | Impostazioni | `config.js` | `MODALITA: 'demo'` oppure `'supabase'`, più indirizzo e chiave del progetto Supabase |
-| Inventario | `inventario.js`, `inventario-xlsx.js`, `inventario-peso.js`, `inventario-store.js` | Scheda **Inventario**: schermate, lettura/scrittura del file G7 (JSZip 3.10.1 da CDN), salvataggio dati (demo: archivio del browser; Supabase: tabelle e Storage) |
+| Inventario | `inventario.js`, `inventario-xlsx.js`, `inventario-peso.js`, `inventario-store.js` | Sezione **B · Inventario**: schermate, lettura/scrittura del file G7 (JSZip 3.10.1 da CDN), salvataggio dati (demo: archivio del browser; Supabase: tabelle e Storage) |
 | Demo | `demo.js`, `demo-data.js` | Archivio nel browser con le stesse regole del database; dati iniziali (22 materiali, 278 lotti) |
 | Database | `supabase/migrations/001_schema.sql` | Tabelle, permessi per ruolo, funzioni di prelievo/carico/rettifica |
 | Database inventario | `supabase/migrations/003_inventario.sql` | Tabelle `inventari`, `inventario_righe`, `inventario_segnalazioni`, archivio del file originale e permessi. **Non ancora eseguito**: si lancia dopo `001`, solo con l'ok di Almatech |

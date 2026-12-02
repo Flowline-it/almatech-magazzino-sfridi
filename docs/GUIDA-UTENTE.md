@@ -7,6 +7,17 @@ Se non ricordi la password: scrivi l'email e premi **“Ricevi un link di access
 
 Se vedi “Account in attesa di attivazione”, il responsabile deve ancora attivarti.
 
+## Muoversi nell'app
+
+Dopo l'accesso scegli dove lavorare:
+
+- **A · Gestione sfridi**: trovare, prelevare e caricare sfridi;
+- **B · Inventario**: contare le giacenze esportate da G7.
+
+Per cambiare sezione: su telefono tocca la pillola nera in alto (torni alla scelta), su PC usa il selettore **A Sfridi / B Inventario** in alto oppure il logo Almatech.
+Su telefono le schede della sezione sono nella barra in basso e il pulsante tondo **+** serve a caricare uno sfrido.
+Luna e sole, in alto su PC, scelgono il tema scuro o chiaro.
+
 ## Trovare uno sfrido
 
 **Trova lo sfrido giusto**: scegli forma (lastra, tondo, tubo), materiale e le misure **minime** del pezzo da ricavare, poi **Cerca**.
@@ -40,7 +51,7 @@ La differenza viene registrata come **rettifica** nello storico.
 
 - **Materiali e prezzi**: modifica €/kg e peso specifico direttamente nella tabella, oppure **Scarica listino** → compila → **Importa listino** (prima di salvare vedi cosa cambia).
 - **Da verificare**: controlla le righe ambigue del vecchio inventario e premi **Segna verificato**.
-- **Utenti**: attiva le persone nuove, cambia nome e ruolo, disattiva chi non deve più entrare.
+- **Utenti e accessi** (nella scelta iniziale): attiva le persone nuove, cambia nome e ruolo, disattiva chi non deve più entrare.
 
 ## Inventario di fine anno
 
@@ -48,7 +59,7 @@ La differenza viene registrata come **rettifica** nello storico.
 
 ## Inventario con l'export di G7
 
-Apri la scheda **Inventario**.
+Dalla scelta iniziale apri **B · Inventario**.
 
 **Il responsabile prepara l'inventario**
 1. In G7 esporta l'elenco articoli in Excel.
