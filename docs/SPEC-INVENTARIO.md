@@ -41,11 +41,11 @@ Lo stesso codice può stare in più depositi (es. `BTPP100G` nel deposito 01 e n
 - Fa un controllo: se le intestazioni non sono quelle attese, si ferma con un messaggio chiaro.
 
 ### 2. Conteggio (pensato per il telefono)
-- Filtri: **deposito**, **gruppo**, **solo con giacenza ≠ 0** (attivo di default), stato (da verificare, OK, diverso, non trovato), negativi.
+- Filtri: **deposito**, **gruppo**, **solo con giacenza ≠ 0** (**spento di default**: Almatech vuole verificare tutti gli articoli, anche a giacenza 0), stato (da verificare, OK, diverso, non trovato), negativi.
 - Ricerca istantanea per codice o descrizione, che ignora maiuscole e spazi.
 - Ogni riga mostra codice, descrizione, giacenza G7 con UM e tre pulsanti grandi: **OK**, **Diverso** (si apre un tastierino numerico, decimali permessi per KG/MT) e **Non trovato** (= 0).
 - Si può anche aggiungere un **articolo trovato in magazzino che non risulta** in G7, ma solo come segnalazione: non va nell'export finché G7 non lo accetta (da chiedere).
-- In alto: avanzamento, per esempio "320 / 1.112 verificati".
+- In alto: avanzamento su **tutti** gli articoli, per esempio "320 / 11.940 verificati", con accanto il dato dei soli articoli con giacenza (es. "con giacenza: 120 / 1.112").
 - La lista deve restare fluida con 12.000 righe: carica le righe a pezzi o mostra solo quelle visibili.
 - Si annota chi ha contato e quando. Se due persone contano lo stesso articolo, vince l'ultimo conteggio e si avvisa.
 
