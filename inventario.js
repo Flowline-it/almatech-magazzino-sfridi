@@ -7,7 +7,7 @@
   'use strict';
   // altezza fissa di una riga in lista (px): serve alla lista "a finestra".
   // Su schermi larghi (iPad orizzontale, PC) la riga è compatta, su telefono è una scheda alta.
-  const LARGO = 900, H_LARGO = 108, H_STRETTO = 252;
+  const LARGO = 900, H_LARGO = 108, H_STRETTO = 210;
   let H = innerWidth >= LARGO ? H_LARGO : H_STRETTO;
   const BUFFER = 6;              // righe disegnate in più sopra e sotto lo schermo
   const STATI = {da: 'Da verificare', ok: 'OK', diff: 'Diverso', nt: 'Non trovato'};

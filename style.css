@@ -485,6 +485,10 @@ body.resp .usercard.respOnly{display:flex!important}
   .inv-filtbox select{height:48px;font-size:16px}
   .inv-filtbox .chips{grid-column:1 / -1}
   .inv-meta{flex-wrap:wrap}
+  .inv-row{padding:10px 12px;gap:2px}
+  .inv-desc{-webkit-line-clamp:1;max-height:1.4em}
+  .inv-b,.inv-done{min-height:46px}
+  .inv-btns{gap:6px}
   .inv-head .topactions{width:100%}
   .inv-head .topactions .btn{flex:1}
   .inv-pad button{min-height:62px}
