@@ -324,6 +324,13 @@ body.resp .usercard.respOnly{display:flex!important}
 .inv-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:4px 0}
 .inv-filtbox{display:contents}
 .inv-filtbtn{display:none}
+.inv-filtok{display:none}
+/* barra di navigazione dell'inventario: Filtri · posizione · torna in cima */
+.inv-nav{position:fixed;z-index:37;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line-2);border-radius:999px;padding:6px;box-shadow:var(--shadow)}
+.inv-nav .btn{min-height:44px;border-radius:999px}
+.inv-pos{font-size:13px;font-weight:600;color:var(--muted);padding:0 8px;white-space:nowrap}
+.inv-up{visibility:hidden}
+.inv-up.vis{visibility:visible}
 .inv-filters select,.inv-filters input.search{border:1px solid var(--line-2);background:var(--surface);border-radius:12px;height:44px;padding:0 12px;min-width:0;max-width:100%;color:var(--fg)}
 .inv-filters input.search{width:280px}
 .inv-list{position:relative}
@@ -476,14 +483,23 @@ body.resp .usercard.respOnly{display:flex!important}
   /* inventario */
   .inv-sesslist{grid-template-columns:minmax(0,1fr)}
   /* filtri: sul telefono si vedono solo la ricerca e il tasto "Filtri"; il resto compare al tocco e scorre via con la pagina */
-  .inv-filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .inv-filters{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
   .inv-filters input.search{width:100%;height:48px;font-size:16px}
-  .inv-filtbtn{display:inline-flex;min-height:48px}
   .inv-filtbtn .count{background:var(--accent);color:var(--accent-ink)}
-  .inv-filtbox{display:none;grid-column:1 / -1;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  /* i filtri sono un foglio che sale dal basso, sopra la barra: si aprono da qualsiasi punto della lista */
+  .inv-filtbox{display:none;position:fixed;left:0;right:0;bottom:0;z-index:36;background:var(--surface);border-radius:22px 22px 0 0;box-shadow:0 -12px 40px rgba(10,14,18,.28);padding:16px 14px calc(76px + env(safe-area-inset-bottom,0px));max-height:75vh;overflow:auto;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .inv-filtbox.open{display:grid}
+  .inv-filtok{grid-column:1 / -1;min-height:50px}
   .inv-filtbox select{height:48px;font-size:16px}
   .inv-filtbox .chips{grid-column:1 / -1}
+  .inv-nav{left:10px;right:10px;justify-content:space-between;border-radius:20px;padding:6px 8px}
+  .inv-nav .btn{min-height:48px;border-radius:14px}
+  .inv-filtbtn{display:inline-flex}
+  .inv-filtok{display:inline-flex}
+  .inv-pos{flex:1;text-align:center;padding:0 4px;font-size:12.5px}
+  .inv-up span{display:none}
+  .inv-up{width:48px;padding:0}
+  body:has(#invNav) .shell{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
   .inv-meta{flex-wrap:wrap}
   .inv-row{padding:10px 12px;gap:2px}
   .inv-desc{-webkit-line-clamp:1;max-height:1.4em}

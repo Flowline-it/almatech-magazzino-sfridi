@@ -28,12 +28,42 @@
   const quandoLungo = iso => iso ? new Date(iso).toLocaleString('it-IT', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : '';
   const chi = () => (S.prof && (S.prof.nome || S.prof.email)) || (S.user && S.user.email) || 'Utente';
 
+  // all'apertura si vedono solo gli articoli ancora da verificare: la lista si accorcia man mano che si conta
+  const FILTRI_BASE = {dep: '', tp: '', nz: false, st: 'da', neg: false, nc: false, q: ''};
   const I = {
     sync: null, unsub: null, ultimoErr: '',
     store: null, userId: null, sess: [], cur: null, rows: [], byN: new Map(), segn: [], view: [], live: null, liveOk: false, sync: null, unsub: null, ultimoErr: '',
-    f: {dep: '', tp: '', nz: false, st: '', neg: false, nc: false, q: ''}, tot: 0, fatti: 0, raf: 0, ready: false, busy: false, edit: new Set(),
+    f: {...FILTRI_BASE}, tot: 0, fatti: 0, raf: 0, ready: false, busy: false, edit: new Set(),
   };
   const root = () => $('p-inv');
+  /* posizione e filtri si ricordano per ogni inventario, su questo telefono */
+  const chiavePos = () => 'alm-inv-pos-' + (I.cur && I.cur.id);
+  function leggiPos() { try { return JSON.parse(localStorage.getItem(chiavePos()) || 'null'); } catch (e) { return null; } }
+  let tpos = 0;
+  function salvaPos() {
+    clearTimeout(tpos);
+    tpos = setTimeout(() => {
+      if (!I.cur || root().hidden || !I.view.length) return;
+      try { localStorage.setItem(chiavePos(), JSON.stringify({f: I.f, i: indicePrimo(), n: I.view[indicePrimo()] && I.view[indicePrimo()].n})); } catch (e) { /* memoria piena o bloccata: non è grave */ }
+    }, 400);
+  }
+  function indicePrimo() {
+    const l = $('invList'); if (!l || !I.view.length) return 0;
+    return Math.max(0, Math.min(I.view.length - 1, Math.floor((innerHeight * 0.3 - l.getBoundingClientRect().top) / H)));
+  }
+  function ripristinaPos(pos) {
+    if (!pos || !pos.i) return;
+    setTimeout(() => {
+      const l = $('invList'); if (!l || !I.view.length) return;
+      let i = pos.n != null ? I.view.findIndex(r => r.n === pos.n) : -1; if (i < 0) i = Math.min(pos.i, I.view.length - 1);
+      scrollTo(0, Math.max(0, l.getBoundingClientRect().top + scrollY + i * H - innerHeight * 0.3)); programma();
+    }, 30);
+  }
+  function aggiornaNav() {
+    const pos = $('invPos'), su = $('invUp'); if (!pos) return;
+    pos.textContent = I.view.length ? `Articolo ${fi(indicePrimo() + 1)} di ${fi(I.view.length)}` : '';
+    su.classList.toggle('vis', scrollY > 400);
+  }
   /* indicatore in alto: i conteggi non sono mai persi, ma qui si vede se sono già arrivati al database */
   function mostraSync() {
     const el = $('invSync'); if (!el) return;
@@ -60,7 +90,7 @@
   }
   async function apri() {
     preparaStore();
-    if (I.cur) { disegnaDettaglio(); return; }
+    if (I.cur) { disegnaDettaglio(); ripristinaPos(leggiPos()); return; }
     await caricaElenco();
   }
   /* per la home: elenco degli inventari, il più recente per primo */
@@ -144,8 +174,9 @@
     I.edit.clear(); I.byN = new Map(I.rows.map(r => [r.n, r]));
     // conteggi fatti ma non ancora arrivati al database (telefono senza rete, pagina chiusa): si rimettono sopra
     for (const x of I.store.codaDi(id)) { const r = I.byN.get(x.n); if (r) Object.assign(r, x.patch); } I.rows.forEach(r => { r.k = norm(r.c + r.d + (r.fo || '')); });
-    I.f = {dep: '', tp: '', nz: false, st: '', neg: false, nc: false, q: ''};
-    disegnaDettaglio(); avviaLive();
+    const salvata = leggiPos();
+    I.f = {...FILTRI_BASE, ...(salvata && salvata.f)};
+    disegnaDettaglio(); avviaLive(); ripristinaPos(salvata);
   }
   function opzioni(valori, vuotoTesto, sel) {
     const v = [...valori].sort((a, b) => a.localeCompare(b, 'it', {numeric: true}));
@@ -168,7 +199,6 @@
         <div class="inv-vals" id="invVals"></div></div>
       <div class="inv-filters">
         <input class="search" id="invQ" type="search" placeholder="Cerca codice o descrizione…" aria-label="Cerca" value="${esc(I.f.q)}" autocomplete="off">
-        <button class="btn inv-filtbtn" id="invFiltBtn" type="button" aria-expanded="${!!I.filtAperti}" aria-controls="invFiltBox">Filtri <span class="count" id="invFiltN"></span></button>
         <div class="inv-filtbox${I.filtAperti ? ' open' : ''}" id="invFiltBox">
           <select id="invDep" aria-label="Deposito">${opzioni(deps, 'Tutti i depositi', I.f.dep)}</select>
           <select id="invTp" aria-label="Tipo articolo">${opzioni(tipi, 'Tutti i tipi', I.f.tp)}</select>
@@ -176,10 +206,16 @@
           <div class="chips"><button class="chip" id="invNz" aria-pressed="${I.f.nz}" type="button">Solo giacenza ≠ 0</button>
             <button class="chip" id="invNeg" aria-pressed="${I.f.neg}" type="button">Negativi</button>
             <button class="chip" id="invNc" aria-pressed="${I.f.nc}" type="button">Costo mancante</button></div>
+          <button class="btn primary inv-filtok" id="invFiltOk" type="button">Mostra gli articoli</button>
         </div>
       </div>
       <div class="inv-list" id="invList" role="list"></div>
-      <div class="foot"><span id="invCount"></span></div>`;
+      <div class="foot"><span id="invCount"></span></div>
+      <div class="inv-nav" id="invNav">
+        <button class="btn inv-filtbtn" id="invFiltBtn" type="button" aria-expanded="${!!I.filtAperti}" aria-controls="invFiltBox">Filtri <span class="count" id="invFiltN"></span></button>
+        <span class="inv-pos" id="invPos" aria-live="polite"></span>
+        <button class="btn inv-up" id="invUp" type="button" aria-label="Torna in cima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg><span>In cima</span></button>
+      </div>`;
     filtra(); mostraSync();
   }
   const uguale = (filtro, v) => !filtro || (filtro === VUOTO ? v === '' : v === filtro);
@@ -188,7 +224,7 @@
     I.view = I.rows.filter(r => uguale(f.dep, r.dep) && uguale(f.tp, r.tp) && (!f.nz || r.g7 !== 0) && (!f.neg || r.g7 < 0) && (!f.nc || costo(r) == null)
       && (!f.st || r.st === f.st) && (!q || r.k.includes(q)));
     const nf = [f.dep, f.tp, f.st].filter(Boolean).length + [f.nz, f.neg, f.nc].filter(Boolean).length;
-    $('invFiltN').textContent = nf || '';
+    $('invFiltN').textContent = nf || ''; $('invFiltOk').textContent = I.view.length ? `Mostra ${fi(I.view.length)} articoli` : 'Nessun articolo: cambia i filtri';
     const l = $('invList'); l.style.height = I.view.length * H + 'px';
     aggiornaProgresso(); disegna();
     $('invCount').textContent = I.view.length ? `${fi(I.view.length)} articoli in elenco` : 'Nessun articolo con questi filtri.';
@@ -224,7 +260,7 @@
 
   /* lista "a finestra": disegna solo le righe che si vedono (12.000 righe tutte insieme bloccherebbero il telefono) */
   function disegna() {
-    I.raf = 0;
+    I.raf = 0; aggiornaNav(); salvaPos();
     const l = $('invList'); if (!l || !I.view.length) return;
     const top = l.getBoundingClientRect().top;
     const da = Math.max(0, Math.floor(-top / H) - BUFFER), a = Math.min(I.view.length, Math.ceil((innerHeight - top) / H) + BUFFER);
@@ -275,7 +311,7 @@
     const patch = {st, q, by: st === 'da' ? '' : chi(), at: new Date().toISOString()};
     const prima = {st: r.st, q: r.q, by: r.by, at: r.at};
     Object.assign(r, patch);
-    aggiornaProgresso(); if (I.f.st) filtraMantenendoPosizione(); else disegna();
+    aggiornaProgresso(); if (I.f.st && I.f.st !== 'da') filtraMantenendoPosizione(); else disegna();   // con "Da verificare" la riga contata resta al suo posto: niente salti sotto il dito
     try {
       // un'altra persona aveva già contato questo articolo (lo sappiamo grazie all'aggiornamento in tempo reale)
       if (prima.st !== 'da' && prima.by && prima.by !== patch.by) toast(`Attenzione: ${prima.by} aveva già contato questo articolo (${fq(prima.q)} ${r.um}, ${quando(prima.at)}). Vale il tuo conteggio.`);
@@ -548,7 +584,7 @@
         if (!cambiato) return;                                      // è l'eco di quello che ho appena fatto io
         Object.assign(r, {st: n.st, q: n.q, by: n.by, at: n.at, cc: n.cc, cc_da: n.cc_da, cc_il: n.cc_il});
         if (I.edit.has(r.n)) I.edit.delete(r.n);
-        aggiornaProgresso(); if (I.f.st) filtraMantenendoPosizione(); else disegna();
+        aggiornaProgresso(); if (I.f.st && I.f.st !== 'da') filtraMantenendoPosizione(); else disegna();
       },
       sessione: s => {
         if (!I.cur || I.cur.id !== id || s.stato !== 'chiuso' || I.cur.stato === 'chiuso') return;
@@ -586,6 +622,8 @@
     if (t.closest('#invBack')) { fermaLive(); I.cur = null; await caricaElenco(); return; }
     if (t.closest('#invSegn')) return segnalaModal();
     if (t.closest('#invRiep')) return riepilogoModal();
+    if (t.closest('#invUp')) { scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); return; }
+    if (t.closest('#invFiltOk')) { I.filtAperti = false; $('invFiltBox').classList.remove('open'); $('invFiltBtn').setAttribute('aria-expanded', false); scrollTo(0, 0); return; }
     if (t.closest('#invFiltBtn')) { I.filtAperti = !I.filtAperti; $('invFiltBox').classList.toggle('open', I.filtAperti); $('invFiltBtn').setAttribute('aria-expanded', I.filtAperti); return; }
     if (t.closest('#invNz')) { I.f.nz = !I.f.nz; $('invNz').setAttribute('aria-pressed', I.f.nz); return filtra(); }
     if (t.closest('#invNc')) { I.f.nc = !I.f.nc; $('invNc').setAttribute('aria-pressed', I.f.nc); return filtra(); }
