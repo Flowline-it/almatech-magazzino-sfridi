@@ -529,8 +529,8 @@ async function importFile(file) {
 /* ---------------- eventi ---------------- */
 /* ---------------- navigazione: home → sezione A (sfridi) / B (inventario) / utenti ---------------- */
 const SEZ = {
-  A: {nome: 'Gestione sfridi', badge: 'A', schede: ['mag', 'mov', 'mat', 'chk'], hash: '#sfridi'},
-  B: {nome: 'Inventario', badge: 'B', schede: ['inv'], hash: '#inventario'},
+  A: {nome: 'Gestione sfridi', badge: 'B', schede: ['mag', 'mov', 'mat', 'chk'], hash: '#sfridi'},
+  B: {nome: 'Inventario', badge: 'A', schede: ['inv'], hash: '#inventario'},
   U: {nome: 'Utenti', badge: 'U', schede: ['usr'], hash: '#utenti'},
 };
 const NAV = {sec: 'home', tab: {A: 'mag', B: 'inv', U: 'usr'}};
