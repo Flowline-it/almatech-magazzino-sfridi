@@ -11,6 +11,7 @@
   let H = innerWidth >= LARGO ? H_LARGO : H_STRETTO;
   const BUFFER = 6;              // righe disegnate in più sopra e sotto lo schermo
   const POLL_MS = 20000;
+  const POLL = false;            // aggiornamento tra più dispositivi: per ora non serve (conta una persona sola)
   const STATI = {da: 'Da verificare', ok: 'OK', diff: 'Diverso', nt: 'Non trovato'};
   const VUOTO = '__vuoto__';     // valore del filtro per "deposito/tipo vuoto"
   const INTERI = new Set(['PZ', 'NR', 'N']);   // per queste unità di misura niente decimali
@@ -30,17 +31,34 @@
   const chi = () => (S.prof && (S.prof.nome || S.prof.email)) || (S.user && S.user.email) || 'Utente';
 
   const I = {
-    store: null, userId: null, sess: [], cur: null, rows: [], byN: new Map(), segn: [], view: [], since: '', poll: null,
+    sync: null, unsub: null, ultimoErr: '',
+    store: null, userId: null, sess: [], cur: null, rows: [], byN: new Map(), segn: [], view: [], since: '', poll: null, sync: null, unsub: null, ultimoErr: '',
     f: {dep: '', tp: '', nz: false, st: '', neg: false, nc: false, q: ''}, tot: 0, fatti: 0, raf: 0, ready: false, busy: false, edit: new Set(),
   };
   const root = () => $('p-inv');
+  /* indicatore in alto: i conteggi non sono mai persi, ma qui si vede se sono già arrivati al database */
+  function mostraSync() {
+    const el = $('invSync'); if (!el) return;
+    const st = I.sync || {inAttesa: 0, offline: false};
+    if (!I.store || I.store.nome !== 'supabase') { el.hidden = true; return; }
+    el.hidden = false;
+    const n = st.inAttesa;
+    el.className = 'invsync ' + (n ? (st.offline ? 'off' : 'wait') : 'ok');
+    el.textContent = n ? `${fi(n)} ${n === 1 ? 'conteggio in attesa' : 'conteggi in attesa'} di invio${st.offline ? ' · senza rete' : ''}` : (st.offline ? 'Tutto salvato · senza rete' : 'Tutto salvato');
+  }
+  addEventListener('beforeunload', e => { if (I.store && I.store.inAttesa && I.store.inAttesa() > 0) { e.preventDefault(); e.returnValue = ''; } });
 
   /* ------------------------------ avvio ------------------------------ */
   function preparaStore() {
     if (!I.store || I.userId !== (S.user && S.user.id)) {
       fermaPoll(); Object.assign(I, {cur: null, rows: [], byN: new Map(), view: []});
       I.userId = S.user && S.user.id;
+      if (I.unsub) { I.unsub(); I.unsub = null; }
       I.store = S.demo ? window.InvStore.demo() : window.InvStore.supabase(S.sb);
+      if (I.store.usaCoda) {
+        I.store.usaCoda(S.user.id);
+        I.unsub = I.store.ascolta(st => { I.sync = st; mostraSync(); if (st.errore && st.errore !== I.ultimoErr) { I.ultimoErr = st.errore; toast(st.errore); } });
+      }
     }
   }
   async function apri() {
@@ -109,9 +127,11 @@
     $('invCrea').onclick = async () => {
       const b = $('invCrea'); b.disabled = true; b.textContent = 'Creo l\'inventario…';
       try {
-        const id = await I.store.crea({nome_file: file.name, creato_da: chi(), riepilogo: r}, esito.righe, buf);
+        const id = await I.store.crea({nome_file: file.name, creato_da: chi(), riepilogo: r}, esito.righe, buf, chi(), (fatte, tot) => {
+          b.textContent = `Carico le righe… ${fi(fatte)} / ${fi(tot)}`; b.style.setProperty('--p', Math.round(fatte / tot * 100) + '%'); b.classList.add('prog');
+        });
         closeModal(); toast('Inventario creato'); await apriSessione(id);
-      } catch (e) { b.disabled = false; b.textContent = 'Crea inventario'; toast(errMsg(e)); }
+      } catch (e) { b.disabled = false; b.classList.remove('prog'); b.textContent = 'Crea inventario'; toast(errMsg(e)); }
     };
   }
 
@@ -124,7 +144,9 @@
       I.cur = I.sess.find(s => s.id === id); if (!I.cur) throw new Error('Inventario non trovato.');
       I.rows = rows.sort((a, b) => a.n - b.n); I.segn = segn;
     } catch (e) { toast(errMsg(e)); await caricaElenco(); return; }
-    I.edit.clear(); I.byN = new Map(I.rows.map(r => [r.n, r])); I.rows.forEach(r => { r.k = norm(r.c + r.d + (r.fo || '')); });
+    I.edit.clear(); I.byN = new Map(I.rows.map(r => [r.n, r]));
+    // conteggi fatti ma non ancora arrivati al database (telefono senza rete, pagina chiusa): si rimettono sopra
+    if (I.store.codaDi) for (const x of I.store.codaDi(id)) { const r = I.byN.get(x.n); if (r) Object.assign(r, x.patch); } I.rows.forEach(r => { r.k = norm(r.c + r.d + (r.fo || '')); });
     I.since = I.rows.reduce((m, r) => r.at > m ? r.at : m, '');
     I.f = {dep: '', tp: '', nz: false, st: '', neg: false, nc: false, q: ''};
     disegnaDettaglio(); avviaPoll();
@@ -143,6 +165,7 @@
         <div class="topactions"><button class="btn small" id="invSegn" type="button"${chiuso ? ' disabled' : ''}>+ Articolo non in G7</button>
           <button class="btn primary small" id="invRiep" type="button">${chiuso ? 'Riepilogo ed export' : 'Riepilogo e chiusura'}</button></div>
       </div>
+      <div class="invsync ok" id="invSync" role="status" aria-live="polite" hidden></div>
       ${chiuso ? '<div class="notice"><b>Inventario chiuso.</b> Si può consultare e scaricare, ma non modificare.</div>' : ''}
       <div class="inv-prog"><div class="inv-prog-h"><span id="invProgTxt"></span><span class="inv-stats" id="invStats"></span></div><div class="inv-bar"><i id="invBar"></i></div>
         <div class="inv-deps" id="invDeps"></div>
@@ -158,7 +181,7 @@
       </div>
       <div class="inv-list" id="invList" role="list"></div>
       <div class="foot"><span id="invCount"></span></div>`;
-    filtra();
+    filtra(); mostraSync();
   }
   const uguale = (filtro, v) => !filtro || (filtro === VUOTO ? v === '' : v === filtro);
   function filtra() {
@@ -421,12 +444,14 @@
         ${dif.length > 200 ? `<p class="calc" style="margin:0">Mostro le prime 200 su ${fi(dif.length)}: l'elenco completo è nel foglio Excel delle differenze.</p>` : ''}` : '<p class="calc" style="margin:0">Nessuna differenza rispetto a G7.</p>'}
       <div class="actions" style="flex-wrap:wrap">
         <button class="btn" id="rxDif" type="button">Scarica differenze (Excel)</button>
+        ${resp ? '<button class="btn" id="rxCopia" type="button">Scarica copia di sicurezza</button>' : ''}
         ${resp ? `<button class="btn" id="rxG7" type="button">Scarica file per G7${chiuso ? '' : ' (provvisorio)'}</button>` : ''}
         ${resp && !chiuso ? '<button class="btn primary" id="rxChiudi" type="button">Chiudi inventario…</button>' : ''}
         <button class="btn ghost" data-close type="button">Chiudi finestra</button></div>
-      ${resp && !chiuso ? '<p class="calc" style="margin:0">Il file per G7 parte dal file originale e cambia solo la colonna Esistenza degli articoli con una giacenza diversa. Prima della chiusura è “provvisorio”: non reimportarlo in G7 finché l\'inventario è aperto.</p>' : ''}`);
+      ${resp && !chiuso ? '<p class="calc" style="margin:0">Il file per G7 parte dal file originale e cambia solo la colonna Esistenza degli articoli con una giacenza diversa. Prima della chiusura è “provvisorio”: non reimportarlo in G7 finché l\'inventario è aperto. Il piano gratuito di Supabase non fa copie di sicurezza da solo: alla chiusura se ne salva una nell\'archivio, e con “Scarica copia di sicurezza” ne hai una sul tuo computer quando vuoi.</p>' : ''}`);
     $('rxDif').onclick = esportaDifferenze;
     if ($('rxG7')) $('rxG7').onclick = esportaG7;
+    if ($('rxCopia')) $('rxCopia').onclick = scaricaCopia;
     if ($('rxChiudi')) $('rxChiudi').onclick = () => chiudiModal(c);
   }
   function chiudiModal(c) {
@@ -437,7 +462,7 @@
       <div class="actions"><button class="btn ghost" data-close type="button">Torna indietro</button><button class="btn primary" id="cfChiudi" type="button">Chiudi inventario</button></div>`);
     $('cfChiudi').onclick = async () => {
       $('cfChiudi').disabled = true;
-      try { I.cur = Object.assign(I.cur, await I.store.chiudi(I.cur.id, chi())); fermaPoll(); closeModal(); toast('Inventario chiuso'); disegnaDettaglio(); riepilogoModal(); }
+      try { I.cur = Object.assign(I.cur, await I.store.chiudi(I.cur.id, chi())); fermaPoll(); await salvaCopiaInArchivio(); closeModal(); toast('Inventario chiuso'); disegnaDettaglio(); riepilogoModal(); }
       catch (e) { $('cfChiudi').disabled = false; toast(errMsg(e)); }
     };
   }
@@ -447,21 +472,49 @@
   }
   const stem = () => I.cur.nome_file.replace(/\.xlsx$/i, '');
   const dataOggi = () => new Date().toISOString().slice(0, 10);
-  function esportaDifferenze() {
-    if (!xlsxReady()) return;
-    const c = conteggi();
-    const wb = XLSX.utils.book_new();
-    const e2 = n => Math.round(n * 100) / 100;
-    const aoa = [['Deposito', 'Tipo articolo', 'Codice articolo', 'Descrizione', 'UM', 'Giacenza G7', 'Contato', 'Differenza', 'Costo un.', 'Valore G7', 'Valore contato', 'Differenza €', 'Stato', 'Contato da', 'Quando']]
-      .concat(c.cambiano.map(r => [r.dep, r.tp, r.c, r.d, r.um, r.g7, r.q, Math.round((r.q - r.g7) * 1e6) / 1e6, costo(r) == null ? 'costo mancante' : costo(r), e2(valG7(r)), e2(valCont(r)), e2(valCont(r) - valG7(r)), STATI[r.st], r.by, quandoLungo(r.at)]));
-    XLSX.utils.book_append_sheet(wb, sheet(aoa, [10, 22, 18, 40, 6, 12, 10, 11, 12, 13, 14, 13, 14, 22, 18]), 'Differenze');
+  const e2 = n => Math.round(n * 100) / 100;
+  function foglioTotali(wb) {
     const pd = totaliDeposito(), tt = pd.reduce((t, d) => ({n: t.n + d.n, fatti: t.fatti + d.fatti, vg: t.vg + d.vg, vc: t.vc + d.vc}), {n: 0, fatti: 0, vg: 0, vc: 0});
     XLSX.utils.book_append_sheet(wb, sheet([['Deposito', 'Valore G7', 'Valore contato', 'Differenza €', 'Articoli verificati', 'Articoli totali']]
       .concat(pd.map(d => [d.dep || '(vuoto)', e2(d.vg), e2(d.vc), e2(d.vc - d.vg), d.fatti, d.n]))
       .concat([['TOTALE', e2(tt.vg), e2(tt.vc), e2(tt.vc - tt.vg), tt.fatti, tt.n]]), [12, 16, 16, 16, 18, 16]), 'Totali per deposito');
+  }
+  /* il foglio per chi aggiorna G7: i costi corretti nell'app non arrivano a G7 da soli */
+  function foglioCosti(wb) {
     const cor = I.rows.filter(r => r.cc != null);
     if (cor.length) XLSX.utils.book_append_sheet(wb, sheet([['Codice articolo', 'Deposito', 'Costo G7', 'Costo corretto', 'Chi', 'Quando']]
       .concat(cor.map(r => [r.c, r.dep, r.cg == null ? '' : r.cg, r.cc, r.cc_da || '', quandoLungo(r.cc_il)])), [18, 10, 12, 14, 22, 18]), 'Costi corretti');
+  }
+  /* copia di sicurezza: lo stato attuale di tutta la sessione, per il piano gratuito di Supabase che non ha backup giornalieri */
+  function libroCopia() {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, sheet([['Riga file G7', 'Deposito', 'Codice articolo', 'Descrizione', 'UM', 'Esistenza G7', 'Costo un. G7', 'Costo un. in uso', 'Valore G7', 'Tipo articolo', 'Ubicazione', 'Ultima data acq.', 'Ultimo fornitore', 'Stato', 'Contato', 'Contato da', 'Quando', 'Costo corretto da', 'Costo corretto il']]
+      .concat(I.rows.map(r => [r.n, r.dep, r.c, r.d, r.um, r.g7, r.cg == null ? '' : r.cg, costo(r) == null ? '' : costo(r), e2(valG7(r)), r.tp, r.ub, dataIt(r.da), r.fo, STATI[r.st], r.q == null ? '' : r.q, r.by, quandoLungo(r.at), r.cc_da || '', quandoLungo(r.cc_il)])),
+      [10, 9, 18, 40, 6, 12, 12, 14, 12, 24, 12, 14, 28, 14, 10, 20, 18, 20, 18]), 'Righe');
+    foglioTotali(wb); foglioCosti(wb);
+    if (I.segn.length) XLSX.utils.book_append_sheet(wb, sheet([['Codice', 'Descrizione', 'Quantità', 'UM', 'Deposito', 'Nota', 'Segnalato da', 'Quando']]
+      .concat(I.segn.map(s => [s.c, s.d, s.q, s.um, s.dep, s.nota, s.by, quandoLungo(s.at)])), [18, 40, 10, 6, 10, 30, 22, 18]), 'Segnalazioni');
+    return wb;
+  }
+  function scaricaCopia() {
+    if (!xlsxReady()) return;
+    XLSX.writeFile(libroCopia(), `${stem()}_COPIA_DI_SICUREZZA_${dataOggi()}.xlsx`);
+  }
+  async function salvaCopiaInArchivio() {
+    if (!I.store.salvaCopia || typeof XLSX === 'undefined') return;
+    try {
+      const out = XLSX.write(libroCopia(), {type: 'array', bookType: 'xlsx'});
+      await I.store.salvaCopia(I.cur.id, new Blob([out], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), 'copia_alla_chiusura.xlsx');
+    } catch (e) { toast('Inventario chiuso, ma la copia di sicurezza automatica non è stata salvata: scaricala dal riepilogo. ' + errMsg(e)); }
+  }
+  function esportaDifferenze() {
+    if (!xlsxReady()) return;
+    const c = conteggi();
+    const wb = XLSX.utils.book_new();
+    const aoa = [['Deposito', 'Tipo articolo', 'Codice articolo', 'Descrizione', 'UM', 'Giacenza G7', 'Contato', 'Differenza', 'Costo un.', 'Valore G7', 'Valore contato', 'Differenza €', 'Stato', 'Contato da', 'Quando']]
+      .concat(c.cambiano.map(r => [r.dep, r.tp, r.c, r.d, r.um, r.g7, r.q, Math.round((r.q - r.g7) * 1e6) / 1e6, costo(r) == null ? 'costo mancante' : costo(r), e2(valG7(r)), e2(valCont(r)), e2(valCont(r) - valG7(r)), STATI[r.st], r.by, quandoLungo(r.at)]));
+    XLSX.utils.book_append_sheet(wb, sheet(aoa, [10, 22, 18, 40, 6, 12, 10, 11, 12, 13, 14, 13, 14, 22, 18]), 'Differenze');
+    foglioTotali(wb); foglioCosti(wb);
     if (I.segn.length) XLSX.utils.book_append_sheet(wb, sheet([['Codice', 'Descrizione', 'Quantità', 'UM', 'Deposito', 'Nota', 'Segnalato da', 'Quando']]
       .concat(I.segn.map(s => [s.c, s.d, s.q, s.um, s.dep, s.nota, s.by, quandoLungo(s.at)])), [18, 40, 10, 6, 10, 30, 22, 18]), 'Segnalazioni');
     XLSX.writeFile(wb, `${stem()}_differenze_${dataOggi()}.xlsx`);
@@ -480,7 +533,7 @@
 
   /* ------------------------------ più persone insieme (solo Supabase) ------------------------------ */
   function avviaPoll() {
-    fermaPoll(); if (I.store.nome !== 'supabase' || I.cur.stato === 'chiuso') return;
+    fermaPoll(); if (!POLL || I.store.nome !== 'supabase' || I.cur.stato === 'chiuso') return;
     I.poll = setInterval(async () => {
       if (!I.cur || root().hidden || document.hidden || !S.user) return;
       try {

@@ -1,5 +1,7 @@
 # Modulo Inventario – specifica (bozza 26/11/2026)
 
+> **Aggiornamento 18/12/2026.** Il file di G7 ha una nuova struttura (definitiva, 10 colonne: Costo un., Valore, TipoArticolo, Ultima Data Acq, Ultimo Fornitore Acq; spariscono Lotto, Scadenza lotto, ScortaMinima, S/N, Obsoleto e le righe `Gruppo:`), i filtri sono per **deposito** e **tipo articolo**, le giacenze negative non si confermano con OK, ci sono valore e totali per deposito, il costo lo corregge solo il responsabile, e tutto passa su Supabase con login, coda dei conteggi e base dello storico modifiche. Vale il brief `docs/BRIEF-INVENTARIO-SUPABASE.md`; le sezioni sotto descrivono il file del 26/11 e restano come cronologia.
+
 ## Obiettivo
 Chi fa l'inventario controlla a vista, da telefono o tablet, che quello che risulta in G7 Suite ci sia davvero in magazzino. Alla fine si scarica un Excel **identico come struttura** all'export di G7, con le quantità corrette, da reimportare in G7.
 

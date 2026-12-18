@@ -52,19 +52,52 @@ Non è collegata a G7 Suite (scelta concordata, ottobre 2026).
 
 ## Inventario (sezione **B · Inventario**)
 
-Flusso: **export da G7 → import nell'app → conteggio da telefono → chiusura → Excel per G7**. Specifica completa in `docs/SPEC-INVENTARIO.md`.
+Flusso: **export da G7 → import nell'app → conteggio da telefono → chiusura → Excel per G7**. Specifica in `docs/SPEC-INVENTARIO.md`, brief del 18/12/2026 in `docs/BRIEF-INVENTARIO-SUPABASE.md`.
 
-- **Import**: il responsabile carica l'export di G7. L'app legge depositi, gruppi e articoli, scarta la riga del totale e mostra i numeri da confrontare con G7. Se le intestazioni non sono quelle attese si ferma con un messaggio.
-- **Conteggio**: elenco pensato per il telefono, con ricerca (ignora maiuscole e spazi), filtri per deposito, gruppo, stato, “solo giacenza ≠ 0” (spento di default: si contano tutti gli articoli, anche a giacenza 0) e negativi. Per ogni articolo: **OK**, **Diverso** (tastierino, decimali tranne che per PZ) o **Non trovato** (= 0). Si annota chi ha contato e quando. Gli articoli trovati ma assenti in G7 sono solo segnalazioni.
-- **Articoli a peso (KG)**: si contano metri o pezzi e l'app calcola i kg dal peso specifico (`inventario-peso.js`): propone forma e misure dalla descrizione, la persona conferma. I pesi specifici dei metalli non presenti nel magazzino sfridi sono indicativi e vanno confermati da Almatech. Prova: `node tools/test_inventario_peso.js dati-locali/export_g7_26_11_2026.xlsx`.
-- **Chiusura ed export**: riepilogo delle differenze (scaricabile) e **file per G7**. Il file parte dall'originale e cambia **solo la colonna Esistenza** degli articoli con giacenza diversa: righe di sezione, ordine, stili, formula del totale e nome del foglio restano uguali. Gli articoli non verificati mantengono la giacenza di G7. A inventario chiuso non si modifica più.
-- **Demo**: i dati stanno nell'archivio del browser (IndexedDB), solo su quel dispositivo. **Supabase**: il codice e lo schema sono pronti (`003_inventario.sql`) ma **non sono mai stati provati su un progetto vero**: vanno collaudati alla prima attivazione.
+- **Il file di G7 (struttura definitiva, 18/12/2026)**: foglio `Sheet`, 10 colonne: *Codice articolo, Descrizione articolo, UM, Esistenza, Costo un., Valore, Ubicazione Deposito, TipoArticolo, Ultima Data Acq, Ultimo Fornitore Acq*. Righe di sezione `Codice dep: 01` (accetta anche `Codice deposito:`). Se le colonne non corrispondono l'import si ferma e mostra quelle trovate e quelle attese.
+- **Import**: il responsabile carica l'export; l'app mostra i numeri da confrontare con G7 (articoli, codici, depositi, valore totale, giacenze ≠ 0, negativi, senza costo). Chiave dell'articolo: **codice + deposito** (i codici si conservano con gli spazi, come in G7).
+- **Conteggio**: filtri per **deposito** e **tipo articolo**, stato, negativi, costo mancante e “solo giacenza ≠ 0” (spento di default: si contano tutti gli articoli, anche a giacenza 0); ricerca per codice, descrizione o fornitore. Per ogni articolo: **OK**, **Diverso** (tastierino) o **Non trovato** (= 0). **Giacenze negative: OK è bloccato** (anche nel database): si sceglie Non trovato o la quantità contata (≥ 0). Si annota chi ha contato e quando. Articoli trovati ma assenti in G7: solo segnalazioni.
+- **Valore**: valore = quantità × costo unitario. In alto *Valore G7*, *Valore contato*, *Differenza €* (seguono i filtri), più i **totali per deposito** nel riepilogo (scaricabili in Excel con le differenze). Articoli senza costo: valore 0 e etichetta “costo mancante”. Formato italiano `554.664,34 €`. Il *Valore G7* è quello scritto da G7 nel file, così il totale torna al centesimo.
+- **Costo corretto**: solo il **responsabile** può correggere il costo di una riga (bottone “Cambia costo”). Si conservano sia il costo G7 (`costo_un_g7`) sia quello corretto (`costo_un`); i totali usano quello corretto. Il blocco è nel database (funzione `cambia_costo`), non solo nell'interfaccia. Il costo corretto **non arriva a G7**: c'è il foglio “Costi corretti” da passare a chi aggiorna G7.
+- **Articoli a peso (KG)**: si contano metri o pezzi e l'app calcola i kg dal peso specifico (`inventario-peso.js`). I pesi specifici dei metalli non presenti nel magazzino sfridi sono indicativi e vanno confermati da Almatech.
+- **Chiusura ed export**: riepilogo (totali per deposito, differenze con la differenza in €) e **file per G7**. Il file parte dall'originale e cambia **solo la colonna D (Esistenza)** degli articoli con giacenza diversa: colonne Costo e Valore, righe di sezione, ordine, stili, formule SUBTOTAL e nome del foglio restano uguali (G7 ricalcola il Valore da solo). A inventario chiuso non si modifica più.
+- **Copia di sicurezza**: il piano gratuito di Supabase non ha backup giornalieri. Il responsabile ha il pulsante **Scarica copia di sicurezza** (Excel con lo stato attuale) e alla chiusura l'app ne salva una da sola nell'archivio.
+- **Demo**: i dati stanno nell'archivio del browser (IndexedDB), solo su quel dispositivo; tutte le funzioni sopra (tranne coda e login) funzionano uguale. Se la versione con Supabase non fosse pronta, la demo a un solo dispositivo resta il piano di riserva.
+- **Supabase**: login con email e password. I conteggi passano da una **coda nel telefono** e partono appena c'è rete; in alto l'indicatore “Tutto salvato” / “N conteggi in attesa di invio”. Per ora conta **una persona sola**: niente aggiornamenti in tempo reale tra dispositivi (la colonna `versione` c'è già, per aggiungerli in futuro). L'elenco si carica quando si apre l'inventario (serve la rete); la lista è “a finestra”, quindi resta fluida con 11.574 righe.
 
-Prova automatica dell'import/export sul file vero (non è nel repository, sta in `dati-locali/`):
+### Storico modifiche (solo base, schermata nascosta)
+
+Nel database (`supabase/migrations/004_storico_modifiche.sql`) ogni conteggio, correzione di costo e modifica a lotti e materiali viene registrata **da trigger** nella tabella `storico_modifiche` (chi, quando, tabella, articolo, valore prima e dopo). Nessun utente può modificarla o cancellarla; la legge solo il responsabile. Due funzioni, solo per il responsabile, tornano indietro: `ripristina_modifica(id)` e `ripristina_da(utente, da_quando)` (se su una riga ha lavorato poi un'altra persona, quella riga si salta e viene segnalata).
+
+**Nell'app non c'è nessuna schermata Storico**: in `config.js` c'è `MOSTRA_STORICO: false`, riservato per quando la schermata sarà definita col cliente (verrà accesa da lì). Per ora si consulta dal **SQL Editor** di Supabase:
+
+```sql
+-- ultime 50 modifiche, con chi e cosa
+select id, quando, utente_nome, tabella, codice, deposito, azione,
+       dati_prima ->> 'stato' as stato_prima, dati_dopo ->> 'stato' as stato_dopo,
+       dati_prima ->> 'quantita_contata' as contato_prima, dati_dopo ->> 'quantita_contata' as contato_dopo,
+       dati_prima ->> 'costo_un' as costo_prima, dati_dopo ->> 'costo_un' as costo_dopo
+from storico_modifiche order by id desc limit 50;
+
+-- per tornare indietro: vedi sotto (ripristina_modifica / ripristina_da)
+```
+Le due funzioni controllano che chi chiama sia il responsabile. Dal SQL Editor non c'è nessun login, quindi vanno chiamate "facendo finta" di essere il responsabile, nella **stessa esecuzione** (prendi l'id del responsabile da *Authentication → Users*):
+
+```sql
+select set_config('request.jwt.claim.sub', 'ID-DEL-RESPONSABILE', true);
+select set_config('request.jwt.claims', '{"sub":"ID-DEL-RESPONSABILE"}', true);
+select ripristina_modifica(123);
+-- oppure: annulla le modifiche di una persona da una certa ora in poi
+select ripristina_da('ID-DELL-UTENTE', '2026-12-22 14:30+01');
+```
+Si ripristinano solo conteggi, costi corretti, descrizione/ubicazione/verifica dei lotti e peso specifico/prezzi dei materiali (non i pezzi dei lotti, che hanno già i movimenti). L'import di un inventario non registra le 11.574 righe una per una.
+
+Prove automatiche sul file vero (non è nel repository, sta in `dati-locali/`) e sulla coda dei conteggi:
 
 ```
 npm i jszip
-node tools/test_inventario_xlsx.js dati-locali/export_g7_26_11_2026.xlsx
+node tools/test_inventario_xlsx.js dati-locali/elenco_codici_18_12_2026.xlsx
+node tools/test_inventario_coda.js
 ```
 
 ## Aspetto e navigazione
@@ -82,7 +115,8 @@ node tools/test_inventario_xlsx.js dati-locali/export_g7_26_11_2026.xlsx
 | Inventario | `inventario.js`, `inventario-xlsx.js`, `inventario-peso.js`, `inventario-store.js` | Sezione **B · Inventario**: schermate, lettura/scrittura del file G7 (JSZip 3.10.1 da CDN), salvataggio dati (demo: archivio del browser; Supabase: tabelle e Storage) |
 | Demo | `demo.js`, `demo-data.js` | Archivio nel browser con le stesse regole del database; dati iniziali (22 materiali, 278 lotti) |
 | Database | `supabase/migrations/001_schema.sql` | Tabelle, permessi per ruolo, funzioni di prelievo/carico/rettifica |
-| Database inventario | `supabase/migrations/003_inventario.sql` | Tabelle `inventari`, `inventario_righe`, `inventario_segnalazioni`, archivio del file originale e permessi. **Non ancora eseguito**: si lancia dopo `001`, solo con l'ok di Almatech |
+| Database inventario | `supabase/migrations/003_inventario.sql` | Tabelle `inventari`, `inventario_righe`, `inventario_segnalazioni`, funzione `cambia_costo`, archivio privato `inventari` e permessi. Si lancia dopo `001` |
+| Storico modifiche | `supabase/migrations/004_storico_modifiche.sql` | Tabella `storico_modifiche`, trigger e funzioni di ripristino (schermata nascosta). Si lancia dopo `003` |
 | Dati iniziali | `supabase/seed/002_dati_iniziali.sql` | Gli stessi 22 materiali e 278 lotti, per Supabase |
 | Strumenti | `tools/` | Script Python usati per leggere i 25 Excel originali e generare i dati |
 | Guida operatori | `docs/GUIDA-UTENTE.md` | Istruzioni d'uso per chi lavora in magazzino |
@@ -121,7 +155,8 @@ Servono un account [Supabase](https://supabase.com) e uno [Netlify](https://netl
 2. Copia tutto il contenuto di `supabase/migrations/001_schema.sql`, incollalo e premi **Run**. Deve finire con “Success”.
 3. Nuova query: copia tutto `supabase/seed/002_dati_iniziali.sql`, incolla e **Run**.
 4. Per l'inventario: nuova query con tutto `supabase/migrations/003_inventario.sql` e **Run** (crea anche l'archivio privato `inventari` per il file di G7).
-4. Controllo: esegui `select count(*), sum(pezzi) from lotti;` → deve dare **278** e **580**.
+5. Storico modifiche: nuova query con tutto `supabase/migrations/004_storico_modifiche.sql` e **Run**.
+6. Controllo: esegui `select count(*), sum(pezzi) from lotti;` → deve dare **278** e **580**.
 
 Esegui ogni file **una sola volta**: rieseguirlo darebbe errore perché le tabelle esistono già.
 
@@ -166,6 +201,18 @@ Serve per i link di accesso via email e per gli inviti.
    ```
 
 4. Apri il sito e accedi: deve comparire il magazzino con 278 lotti.
+
+### 7 bis. Utenti provvisori per la prima conta (22/12/2026)
+
+Per la prima conta bastano **due utenti provvisori**, con email e password scelte da Flowline (le password non vanno scritte nel codice né nel repository):
+1. **Authentication** → **Users** → **Add user** → **Create new user**: email e password, spunta **Auto Confirm User** (la conferma via email resta disattivata). Ripeti per il secondo utente.
+2. In **SQL Editor** attiva i due profili (sostituisci le email):
+
+   ```sql
+   update profili set attivo = true, ruolo = 'responsabile', nome = 'Responsabile (prova)' where email = 'responsabile-prova@esempio.it';
+   update profili set attivo = true, ruolo = 'operatore',    nome = 'Operatore (prova)'    where email = 'operatore-prova@esempio.it';
+   ```
+3. **Sostituirli con le email vere del cliente**: crea i nuovi utenti come al punto 1 e attivali con lo stesso `update` (cambiando email e nome). Poi **Authentication → Users**: sul vecchio utente → **Delete user** (il profilo sparisce da solo) oppure, per tenerlo ma non farlo entrare, nella scheda *Utenti* dell'app premi **Disattiva**. Per cambiare una password: **Users** → i tre puntini → **Send password recovery** oppure, per impostarla subito, **Update user**.
 
 ### 8. Aggiungere altre persone
 

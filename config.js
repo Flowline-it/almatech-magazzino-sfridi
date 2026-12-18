@@ -18,6 +18,14 @@ window.APP_CONFIG = {
    */
   MODALITA: 'demo',
 
+  /*
+   * MOSTRA_STORICO: lo storico delle modifiche (chi ha cambiato cosa e quando) è già registrato nel database
+   * (tabella storico_modifiche, vedi supabase/migrations/004_storico_modifiche.sql), ma per ora l'app NON ha
+   * una schermata per vederlo: resta false. Si consulta da SQL (vedi README). L'interfaccia, con filtri e
+   * pulsante Ripristina, verrà definita con il cliente: quando ci sarà, si accenderà da qui.
+   */
+  MOSTRA_STORICO: false,
+
   // Usati solo con MODALITA: 'supabase'
   SUPABASE_URL: 'INSERISCI_QUI_PROJECT_URL',
   SUPABASE_ANON_KEY: 'INSERISCI_QUI_ANON_KEY'

@@ -573,3 +573,11 @@ html{scrollbar-color:var(--line-2) transparent}
   .inv-vals b{font-size:17px;overflow:visible}
 }
 .inv-filters .chips{flex-wrap:wrap}
+
+/* indicatore di salvataggio dell'inventario (modalità Supabase) */
+.invsync{display:inline-flex;align-self:flex-start;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600}
+.invsync[hidden]{display:none}
+.invsync.ok{background:var(--ok-soft);color:var(--ok-text)}
+.invsync.wait{background:var(--warn-soft);color:var(--warn-text)}
+.invsync.off{background:var(--bad-soft);color:var(--bad-text)}
+.btn.prog{background:linear-gradient(90deg,var(--accent) var(--p,0%),var(--sunk) var(--p,0%));color:var(--fg)}
