@@ -80,7 +80,8 @@ Dalla scelta iniziale apri **B · Inventario**.
    Dopo la scelta la riga si **chiude**: diventa tutta verde (OK), gialla (Diverso) o rossa (Non trovato) e i pulsanti spariscono, così non si cambia per sbaglio. Per correggere premi **Modifica** sulla riga. Con **Lascia com'è** si esce senza cambiare niente, con **Rimetti da verificare** si annulla il conteggio.
 4. In alto vedi l'avanzamento e i valori in euro: **Valore G7**, **Valore contato** e **Differenza**. Cambiano con i filtri: se filtri un deposito, sono i numeri di quel deposito. Gli articoli non ancora verificati valgono come in G7. Valore = quantità × costo unitario; senza costo il valore è 0 (riga con l'etichetta “costo mancante”).
 5. Ogni riga mostra costo, valore, data dell'ultimo acquisto e ultimo fornitore.
-6. Un articolo trovato ma non presente in G7: **+ Articolo non in G7** (è solo una segnalazione).
+6. **Più dispositivi**: puoi aprire lo stesso inventario da telefoni e tablet diversi. Quello che conta un dispositivo compare da solo sugli altri. Se qualcuno ha già contato l'articolo che stai per contare, compare un avviso e vale l'ultimo conteggio.
+7. Un articolo trovato ma non presente in G7: **+ Articolo non in G7** (è solo una segnalazione).
 
 **L'indicatore “Tutto salvato” (versione con Supabase).** Ogni conteggio viene prima messo da parte nel telefono e poi inviato. Se in magazzino cade la rete, puoi continuare a contare: in alto compare “N conteggi in attesa di invio” e partono da soli appena la rete torna. Non chiudere né ricaricare la pagina finché non torna “Tutto salvato”. Se la rete manca anche quando riapri l'app, l'elenco non si carica: serve la rete per aprire l'inventario, poi si può contare anche senza.
 

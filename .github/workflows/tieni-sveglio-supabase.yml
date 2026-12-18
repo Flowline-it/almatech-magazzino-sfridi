@@ -1,0 +1,25 @@
+# Tiene sveglio il database Supabase del piano gratuito.
+# Il piano gratuito mette in pausa il progetto dopo un periodo senza attività: una richiesta al giorno basta a evitarlo,
+# anche nei giorni in cui nessuno apre l'app. L'indirizzo del progetto si legge da config.js, quindi se il progetto
+# passa ad Almatech non c'è niente da cambiare qui. La chiave usata è la stessa "publishable" già presente in config.js.
+name: Tieni sveglio Supabase
+
+on:
+  schedule:
+    - cron: '17 6 * * *'      # ogni giorno alle 06:17 UTC
+  workflow_dispatch:           # si può lanciare a mano da Actions → Run workflow
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Richiesta a Supabase
+        run: |
+          URL=$(grep -oP "SUPABASE_URL:\s*'\K[^']+" config.js)
+          KEY=$(grep -oP "SUPABASE_ANON_KEY:\s*'\K[^']+" config.js)
+          test -n "$URL" -a -n "$KEY" || { echo "Non trovo indirizzo o chiave in config.js"; exit 1; }
+          code=$(curl -sS -o /tmp/risposta.txt -w '%{http_code}' -X POST "$URL/rest/v1/rpc/ping" \
+            -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}')
+          echo "Risposta: $code"; cat /tmp/risposta.txt; echo
+          test "$code" = "200"

@@ -108,7 +108,14 @@
         c.push({id, n, patch, t}); scriviCoda(c); avvisa(); svuota();
         return null;
       },
-      async modificate() { return []; }, // una persona sola: niente aggiornamenti in tempo reale (la colonna "versione" li renderà possibili)
+      /* aggiornamento in tempo reale: le modifiche fatte da altri dispositivi arrivano da sole (serve 006_ping_e_tempo_reale.sql) */
+      ascoltaSessione(id, cb) {
+        const ch = sb.channel('inventario-' + id)
+          .on('postgres_changes', {event: 'UPDATE', schema: 'public', table: 'inventario_righe', filter: 'inventario_id=eq.' + id}, p => cb.riga && cb.riga(daDb(p.new)))
+          .on('postgres_changes', {event: 'UPDATE', schema: 'public', table: 'inventari', filter: 'id=eq.' + id}, p => cb.sessione && cb.sessione(p.new))
+          .subscribe(stato => cb.stato && cb.stato(stato));
+        return () => { try { sb.removeChannel(ch); } catch (e) { /* già chiuso */ } };
+      },
       /* correzione costo: solo responsabile, controllata dal database; serve la rete (non va in coda) */
       async cambiaCosto(id, n, cc, chi) {
         const {data, error} = await sb.rpc('cambia_costo', {p_inventario: id, p_riga_excel: n, p_costo: cc}); fail(error);

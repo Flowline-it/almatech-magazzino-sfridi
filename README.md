@@ -40,7 +40,7 @@ Flusso: **export da G7 → import nell'app → conteggio da telefono → chiusur
 - **Articoli a peso (KG)**: si contano metri o pezzi e l'app calcola i kg dal peso specifico (`inventario-peso.js`). I pesi specifici dei metalli non presenti nel magazzino sfridi sono indicativi e vanno confermati da Almatech.
 - **Chiusura ed export**: riepilogo (totali per deposito, differenze con la differenza in €) e **file per G7**. Il file parte dall'originale e cambia **solo la colonna D (Esistenza)** degli articoli con giacenza diversa: colonne Costo e Valore, righe di sezione, ordine, stili, formule SUBTOTAL e nome del foglio restano uguali (G7 ricalcola il Valore da solo). A inventario chiuso non si modifica più.
 - **Copia di sicurezza**: il piano gratuito di Supabase non ha backup giornalieri. Il responsabile ha il pulsante **Scarica copia di sicurezza** (Excel con lo stato attuale) e alla chiusura l'app ne salva una da sola nell'archivio.
-- **Salvataggio**: login con email e password. I conteggi passano da una **coda nel telefono** e partono appena c'è rete; in alto l'indicatore “Tutto salvato” / “N conteggi in attesa di invio”. **Più dispositivi**: i dati sono nel cloud, quindi si può aprire la stessa sessione da dispositivi diversi, anche in momenti diversi. Ma per ora **non c'è l'aggiornamento in tempo reale** né l'avviso se due persone contano lo stesso articolo insieme: un altro dispositivo vede i conteggi nuovi solo riaprendo l'inventario, e se due persone contano lo stesso articolo vale l'ultimo conteggio inviato, senza avviso. Va bene per una persona che cambia dispositivo; per più persone insieme si dovrà aggiungere (la colonna `versione` c'è già). L'elenco si carica quando si apre l'inventario (serve la rete); la lista è “a finestra”, quindi resta fluida con 11.574 righe.
+- **Salvataggio**: login con email e password. I conteggi passano da una **coda nel telefono** e partono appena c'è rete; in alto l'indicatore “Tutto salvato” / “N conteggi in attesa di invio”. **Più dispositivi**: i dati sono nel cloud e **si aggiornano in tempo reale**: se un altro dispositivo conta un articolo, corregge un costo o chiude l'inventario, la riga cambia da sola (serve `006_ping_e_tempo_reale.sql`). Se due persone contano lo stesso articolo vale l'ultimo conteggio inviato e chi conta per secondo riceve un avviso con chi aveva già contato. Se la rete cade e poi torna, l'app ricarica da sola ciò che si è perso. I conteggi fatti senza rete restano nel telefono finché non partono. L'elenco si carica quando si apre l'inventario (serve la rete); la lista è “a finestra”, quindi resta fluida con 11.574 righe.
 
 ### Storico modifiche (solo base, schermata nascosta)
 
@@ -133,7 +133,8 @@ Servono un account [Supabase](https://supabase.com) e uno [Netlify](https://netl
 4. Per l'inventario: nuova query con tutto `supabase/migrations/003_inventario.sql` e **Run** (crea anche l'archivio privato `inventari` per il file di G7).
 5. Storico modifiche: nuova query con tutto `supabase/migrations/004_storico_modifiche.sql` e **Run**.
 6. Permessi di accesso: nuova query con tutto `supabase/migrations/005_permessi_api.sql` e **Run** (i progetti Supabase nuovi non danno da soli l'accesso alle tabelle: senza questo file, dopo il login compare “permission denied”).
-7. Controllo: esegui `select count(*), sum(pezzi) from lotti;` → deve dare **278** e **580**.
+7. Tempo reale e “tieni sveglio”: nuova query con tutto `supabase/migrations/006_ping_e_tempo_reale.sql` e **Run**.
+8. Controllo: esegui `select count(*), sum(pezzi) from lotti;` → deve dare **278** e **580**.
 
 Esegui ogni file **una sola volta**: rieseguirlo darebbe errore perché le tabelle esistono già.
 
@@ -199,6 +200,13 @@ Per la prima conta bastano **due utenti provvisori**, con email e password scelt
 2. Il responsabile apre la scheda **Utenti** nella web app e preme **Attiva**. Lì può anche cambiare nome e ruolo.
 
 ---
+
+## Tenere sveglio Supabase (piano gratuito)
+
+Il piano gratuito mette in pausa il progetto dopo un periodo senza attività. Per evitarlo ci sono due controlli, entrambi basati sulla funzione `ping()` creata da `006_ping_e_tempo_reale.sql`:
+- **Nell'app**: una volta al giorno (quando qualcuno la apre) manda una richiesta leggera.
+- **Su GitHub** (`.github/workflows/tieni-sveglio-supabase.yml`): lo fa ogni giorno alle 06:17 UTC anche se nessuno usa l'app. Si legge indirizzo e chiave da `config.js`, quindi passando al progetto di Almatech non c'è niente da cambiare. Si può provare a mano da **Actions → Tieni sveglio Supabase → Run workflow**: deve finire in verde. GitHub sospende le attività programmate dopo 60 giorni senza modifiche al repository: se succede, basta riattivarle dalla stessa pagina.
+- Se il progetto va comunque in pausa: Supabase → il progetto → **Restore project** (i dati si conservano).
 
 ## Da sapere
 
