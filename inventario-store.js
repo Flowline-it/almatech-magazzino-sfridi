@@ -62,6 +62,14 @@
         s.contate = (s.contate || 0) + ((dopo.st !== 'da' ? 1 : 0) - (prima.st !== 'da' ? 1 : 0)); ss.put(s);
         await fine(t); return prima;
       },
+      /* correzione costo (cc = null → torna il costo di G7). Solo responsabile: controllo fatto dall'app */
+      async cambiaCosto(id, n, cc, chi) {
+        const t = await tx(['righe', 'sessioni'], 'readwrite');
+        const s = await req(t.objectStore('sessioni').get(id)); if (!s || s.stato !== 'aperto') { t.abort(); throw new Error('Inventario chiuso: non si può più modificare.'); }
+        const rs = t.objectStore('righe'), r = await req(rs.get([id, n]));
+        const patch = cc == null ? {cc: null, cc_da: '', cc_il: ''} : {cc, cc_da: chi, cc_il: new Date().toISOString()};
+        rs.put({...r, ...patch}); await fine(t); return patch;
+      },
       async modificate() { return []; }, // un solo dispositivo: nessuno cambia i dati da fuori
       async segnalazioni(id) { const t = await tx(['segn']); return req(t.objectStore('segn').index('sid').getAll(id)); },
       async aggiungiSegn(id, s) {

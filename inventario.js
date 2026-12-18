@@ -7,15 +7,23 @@
   'use strict';
   // altezza fissa di una riga in lista (px): serve alla lista "a finestra".
   // Su schermi larghi (iPad orizzontale, PC) la riga è compatta, su telefono è una scheda alta.
-  const LARGO = 900, H_LARGO = 92, H_STRETTO = 224;
+  const LARGO = 900, H_LARGO = 108, H_STRETTO = 252;
   let H = innerWidth >= LARGO ? H_LARGO : H_STRETTO;
   const BUFFER = 6;              // righe disegnate in più sopra e sotto lo schermo
   const POLL_MS = 20000;
   const STATI = {da: 'Da verificare', ok: 'OK', diff: 'Diverso', nt: 'Non trovato'};
-  const VUOTO = '__vuoto__';     // valore del filtro per "deposito/gruppo vuoto"
+  const VUOTO = '__vuoto__';     // valore del filtro per "deposito/tipo vuoto"
   const INTERI = new Set(['PZ', 'NR', 'N']);   // per queste unità di misura niente decimali
-  const fq = n => new Intl.NumberFormat('it-IT', {maximumFractionDigits: 3}).format(n);
-  const fi = n => new Intl.NumberFormat('it-IT').format(n);
+  const fq = n => new Intl.NumberFormat('it-IT', {maximumFractionDigits: 3, useGrouping: 'always'}).format(n);
+  const fi = n => new Intl.NumberFormat('it-IT', {useGrouping: 'always'}).format(n);
+  const fe = n => new Intl.NumberFormat('it-IT', {style: 'currency', currency: 'EUR', useGrouping: 'always'}).format(Math.round(n * 100) / 100 + 0);
+  const fd = n => (n > 0.004 ? '+' : '') + fe(n);
+  const dataIt = iso => iso ? iso.split('-').reverse().join('/') : '';
+  /* costo e valori di una riga. Senza costo il valore è 0. Il valore G7 è quello scritto da G7 nel file,
+     finché il costo non viene corretto dal responsabile: così il totale torna al centesimo con G7. */
+  const costo = r => r.cc != null ? r.cc : r.cg;
+  const valG7 = r => r.cc != null ? r.g7 * r.cc : (r.v || 0);
+  const valCont = r => r.st === 'da' ? valG7(r) : (r.cc == null && r.q === r.g7 ? (r.v || 0) : (costo(r) == null ? 0 : r.q * costo(r)));
   const norm = s => String(s || '').toLowerCase().replace(/\s+/g, '');
   const quando = iso => iso ? new Date(iso).toLocaleString('it-IT', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '';
   const quandoLungo = iso => iso ? new Date(iso).toLocaleString('it-IT', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : '';
@@ -23,7 +31,7 @@
 
   const I = {
     store: null, userId: null, sess: [], cur: null, rows: [], byN: new Map(), segn: [], view: [], since: '', poll: null,
-    f: {dep: '', gr: '', nz: false, st: '', neg: false, q: ''}, tot: 0, fatti: 0, raf: 0, ready: false, busy: false, edit: new Set(),
+    f: {dep: '', tp: '', nz: false, st: '', neg: false, nc: false, q: ''}, tot: 0, fatti: 0, raf: 0, ready: false, busy: false, edit: new Set(),
   };
   const root = () => $('p-inv');
 
@@ -68,7 +76,7 @@
     root().innerHTML = `
       <div class="card importbox${resp ? '' : ' respOnly'}">
         <div style="display:grid;gap:4px;min-width:0"><b>Nuovo inventario da un export di G7</b>
-          <span class="calc">1. In G7 esporta l'elenco articoli in Excel. 2. Caricalo qui: leggo depositi, gruppi e articoli e creo l'inventario. 3. Chi conta lo fa da telefono. 4. Alla fine scarichi un Excel con la stessa struttura di quello di G7, con le sole giacenze corrette, da reimportare in G7.</span></div>
+          <span class="calc">1. In G7 esporta l'elenco articoli in Excel. 2. Caricalo qui: leggo depositi, costi e articoli e creo l'inventario. 3. Chi conta lo fa da telefono. 4. Alla fine scarichi un Excel con la stessa struttura di quello di G7, con la sola colonna Esistenza corretta.</span></div>
         <div class="topactions"><label class="btn primary" for="invFile">Importa export G7…</label>
           <input id="invFile" type="file" accept=".xlsx" class="visually-hidden"></div>
       </div>
@@ -83,7 +91,7 @@
     let buf, esito;
     try { buf = await file.arrayBuffer(); esito = await InvXlsx.leggiG7(buf); }
     catch (e) {
-      openModal(`<h3>File non valido</h3><p style="margin:0">${esc(e instanceof InvXlsx.ErroreFile ? e.message : 'Non riesco a leggere il file. È un Excel (.xlsx) esportato da G7?')}</p><div class="actions"><button class="btn primary" data-close type="button">Chiudi</button></div>`);
+      openModal(`<h3>File non valido</h3><p style="margin:0;white-space:pre-line">${esc(e instanceof InvXlsx.ErroreFile ? e.message : 'Non riesco a leggere il file. È un Excel (.xlsx) esportato da G7?')}</p><div class="actions"><button class="btn primary" data-close type="button">Chiudi</button></div>`);
       return;
     }
     const r = esito.riepilogo;
@@ -92,8 +100,10 @@
       <div class="inv-sum">
         <div><b>${fi(r.articoli)}</b><small>articoli</small></div><div><b>${fi(r.codiciDistinti)}</b><small>codici diversi</small></div>
         <div><b>${fi(r.depositi)}</b><small>depositi${r.senzaDeposito ? ` (${fi(r.senzaDeposito)} articoli senza deposito)` : ''}</small></div>
-        <div><b>${fi(r.gruppi)}</b><small>gruppi</small></div>
-        <div><b>${fi(r.conGiacenza)}</b><small>con giacenza diversa da 0</small></div><div><b>${fi(r.negativi)}</b><small>con giacenza negativa</small></div></div>
+        <div><b>${fe(r.valoreG7)}</b><small>valore totale G7</small></div>
+        <div><b>${fi(r.conGiacenza)}</b><small>con giacenza diversa da 0</small></div><div><b>${fi(r.negativi)}</b><small>con giacenza negativa</small></div>
+        <div><b>${fi(r.senzaCosto)}</b><small>senza costo (valore 0)</small></div></div>
+      <details class="calc"><summary>Articoli per deposito</summary>${Object.entries(r.perDeposito).sort((a, b) => a[0].localeCompare(b[0], 'it', {numeric: true})).map(([d, n]) => `<div>Deposito ${esc(d || '(vuoto)')}: <b>${fi(n)}</b></div>`).join('')}</details>
       ${esito.avvisi.length ? `<div class="notice"><b>Attenzione:</b> ${esito.avvisi.length} codici compaiono due volte nello stesso deposito (es. ${esc(esito.avvisi[0])}). Si possono importare lo stesso, ma vengono contati come righe separate.</div>` : ''}
       <div class="actions"><button class="btn ghost" data-close type="button">Annulla</button><button class="btn primary" id="invCrea" type="button">Crea inventario</button></div>`);
     $('invCrea').onclick = async () => {
@@ -114,9 +124,9 @@
       I.cur = I.sess.find(s => s.id === id); if (!I.cur) throw new Error('Inventario non trovato.');
       I.rows = rows.sort((a, b) => a.n - b.n); I.segn = segn;
     } catch (e) { toast(errMsg(e)); await caricaElenco(); return; }
-    I.edit.clear(); I.byN = new Map(I.rows.map(r => [r.n, r])); I.rows.forEach(r => { r.k = norm(r.c + r.d); });
+    I.edit.clear(); I.byN = new Map(I.rows.map(r => [r.n, r])); I.rows.forEach(r => { r.k = norm(r.c + r.d + (r.fo || '')); });
     I.since = I.rows.reduce((m, r) => r.at > m ? r.at : m, '');
-    I.f = {dep: '', gr: '', nz: false, st: '', neg: false, q: ''};
+    I.f = {dep: '', tp: '', nz: false, st: '', neg: false, nc: false, q: ''};
     disegnaDettaglio(); avviaPoll();
   }
   function opzioni(valori, vuotoTesto, sel) {
@@ -125,7 +135,7 @@
   }
   function disegnaDettaglio() {
     const c = I.cur, chiuso = c.stato === 'chiuso';
-    const deps = new Set(I.rows.map(r => r.dep));
+    const deps = new Set(I.rows.map(r => r.dep)), tipi = new Set(I.rows.map(r => r.tp));
     root().innerHTML = `
       <div class="inv-head">
         <button class="btn small" id="invBack" type="button">← Inventari</button>
@@ -134,28 +144,26 @@
           <button class="btn primary small" id="invRiep" type="button">${chiuso ? 'Riepilogo ed export' : 'Riepilogo e chiusura'}</button></div>
       </div>
       ${chiuso ? '<div class="notice"><b>Inventario chiuso.</b> Si può consultare e scaricare, ma non modificare.</div>' : ''}
-      <div class="inv-prog"><div class="inv-prog-h"><span id="invProgTxt"></span><span class="inv-stats" id="invStats"></span></div><div class="inv-bar"><i id="invBar"></i></div></div>
+      <div class="inv-prog"><div class="inv-prog-h"><span id="invProgTxt"></span><span class="inv-stats" id="invStats"></span></div><div class="inv-bar"><i id="invBar"></i></div>
+        <div class="inv-deps" id="invDeps"></div>
+        <div class="inv-vals" id="invVals"></div></div>
       <div class="inv-filters">
         <input class="search" id="invQ" type="search" placeholder="Cerca codice o descrizione…" aria-label="Cerca" value="${esc(I.f.q)}" autocomplete="off">
         <select id="invDep" aria-label="Deposito">${opzioni(deps, 'Tutti i depositi', I.f.dep)}</select>
-        <select id="invGr" aria-label="Gruppo"></select>
+        <select id="invTp" aria-label="Tipo articolo">${opzioni(tipi, 'Tutti i tipi', I.f.tp)}</select>
         <select id="invSt" aria-label="Stato">${['', 'da', 'ok', 'diff', 'nt'].map(k => `<option value="${k}"${I.f.st === k ? ' selected' : ''}>${k ? STATI[k] : 'Tutti gli stati'}</option>`).join('')}</select>
         <div class="chips"><button class="chip" id="invNz" aria-pressed="${I.f.nz}" type="button">Solo giacenza ≠ 0</button>
-          <button class="chip" id="invNeg" aria-pressed="${I.f.neg}" type="button">Negativi</button></div>
+          <button class="chip" id="invNeg" aria-pressed="${I.f.neg}" type="button">Negativi</button>
+          <button class="chip" id="invNc" aria-pressed="${I.f.nc}" type="button">Costo mancante</button></div>
       </div>
       <div class="inv-list" id="invList" role="list"></div>
       <div class="foot"><span id="invCount"></span></div>`;
-    riempiGruppi(); filtra();
+    filtra();
   }
   const uguale = (filtro, v) => !filtro || (filtro === VUOTO ? v === '' : v === filtro);
-  function riempiGruppi() {
-    const gr = new Set(I.rows.filter(r => uguale(I.f.dep, r.dep)).map(r => r.gr));
-    if (!gr.has(I.f.gr)) I.f.gr = '';
-    $('invGr').innerHTML = opzioni(gr, 'Tutti i gruppi', I.f.gr);
-  }
   function filtra() {
     const f = I.f, q = norm(f.q);
-    I.view = I.rows.filter(r => uguale(f.dep, r.dep) && uguale(f.gr, r.gr) && (!f.nz || r.g7 !== 0) && (!f.neg || r.g7 < 0)
+    I.view = I.rows.filter(r => uguale(f.dep, r.dep) && uguale(f.tp, r.tp) && (!f.nz || r.g7 !== 0) && (!f.neg || r.g7 < 0) && (!f.nc || costo(r) == null)
       && (!f.st || r.st === f.st) && (!q || r.k.includes(q)));
     const l = $('invList'); l.style.height = I.view.length * H + 'px';
     aggiornaProgresso(); disegna();
@@ -171,6 +179,23 @@
     const bar = $('invBar'); bar.style.width = p + '%'; bar.style.minWidth = p ? '44px' : '0'; bar.textContent = p + '%';
     $('invProgTxt').innerHTML = `<b>${fi(fatti)}</b> / ${fi(tot)} articoli verificati · con giacenza: ${fi(fattiG)} / ${fi(totG)}`;
     $('invStats').innerHTML = `<span class="s-ok">${fi(per.ok)} OK</span><span class="s-diff">${fi(per.diff)} diversi</span><span class="s-nt">${fi(per.nt)} non trovati</span>`;
+    // dettaglio per deposito (si tocca per filtrare)
+    $('invDeps').innerHTML = totaliDeposito().map(d => { const k = d.dep === '' ? VUOTO : d.dep; return `<button type="button" class="chip" data-dep="${esc(k)}" aria-pressed="${I.f.dep === k}" title="Verificati / totali nel deposito ${esc(d.dep || '(vuoto)')}">${esc(d.dep || '(vuoto)')} <b>${fi(d.fatti)}</b>/${fi(d.n)}</button>`; }).join('');
+    // valori: seguono i filtri attivi
+    let vg = 0, vc = 0, nc = 0;
+    for (const r of I.view) { vg += valG7(r); vc += valCont(r); if (costo(r) == null) nc++; }
+    $('invVals').innerHTML = `<div><small>Valore G7</small><b>${fe(vg)}</b></div><div><small>Valore contato</small><b>${fe(vc)}</b></div>
+      <div><small>Differenza</small><b class="${vc - vg < -0.004 ? 'neg' : ''}">${fd(vc - vg)}</b></div>
+      <p class="calc">${I.view.length === I.rows.length ? 'Tutto l\'inventario' : `Solo i ${fi(I.view.length)} articoli filtrati`}. Gli articoli non ancora verificati valgono come in G7.${nc ? ` ${fi(nc)} senza costo valgono 0.` : ''}</p>`;
+  }
+  /* totali per deposito (su tutti gli articoli, senza filtri) */
+  function totaliDeposito() {
+    const m = new Map();
+    for (const r of I.rows) {
+      let d = m.get(r.dep); if (!d) m.set(r.dep, d = {dep: r.dep, n: 0, fatti: 0, vg: 0, vc: 0});
+      d.n++; if (r.st !== 'da') d.fatti++; d.vg += valG7(r); d.vc += valCont(r);
+    }
+    return [...m.values()].sort((a, b) => a.dep.localeCompare(b.dep, 'it', {numeric: true}));
   }
 
   /* lista "a finestra": disegna solo le righe che si vedono (12.000 righe tutte insieme bloccherebbero il telefono) */
@@ -185,7 +210,11 @@
   const programma = () => { if (!I.raf) I.raf = requestAnimationFrame(disegna); };
   function riga(r, i) {
     const chiuso = I.cur.stato === 'chiuso', d = chiuso ? ' disabled' : '';
-    const meta = [r.dep ? 'Dep. ' + r.dep : 'Senza deposito', r.gr ? 'Gruppo ' + r.gr : '', r.ub ? 'Ubic. ' + r.ub : '', r.ob ? 'Obsoleto' : ''].filter(Boolean).join(' · ');
+    const meta = [r.dep ? 'Dep. ' + r.dep : 'Senza deposito', r.tp, r.ub ? 'Ubic. ' + r.ub : ''].filter(Boolean).join(' · ');
+    const neg = r.g7 < 0 && r.st === 'da';
+    const val = costo(r) == null ? '<span class="tag bad">costo mancante</span> valore 0 €'
+      : `Costo ${fe(costo(r))}${r.cc != null ? ' <span class="tag warn">costo corretto</span>' : ''} · Valore ${fe(valG7(r))}`;
+    const acq = [r.da ? 'ultimo acq. ' + dataIt(r.da) : '', r.fo].filter(Boolean).join(' · ');
     const fatto = r.st !== 'da', modifica = I.edit.has(r.n) && !chiuso;
     let cont = '', link = '', azioni;
     if (fatto) cont = `<div class="inv-cnt">Contato da ${esc(r.by)} · ${esc(quando(r.at))}</div>`;
@@ -199,15 +228,16 @@
     } else {
       if (modifica) link = '<span><button class="linkbtn" data-act="keep" type="button">Lascia com\'è</button> · <button class="linkbtn" data-act="undo" type="button">Rimetti da verificare</button></span>';
       azioni = `<div class="inv-btns">
-        <button class="inv-b ok" data-act="ok" aria-pressed="${r.st === 'ok'}"${d} type="button">OK</button>
+        <button class="inv-b ok" data-act="ok" aria-pressed="${r.st === 'ok'}"${d || (r.g7 < 0 ? ' disabled title="Giacenza negativa: scegli Non trovato o inserisci la quantità"' : '')} type="button">OK</button>
         <button class="inv-b diff" data-act="diff" aria-pressed="${r.st === 'diff'}"${d} type="button">Diverso</button>
         <button class="inv-b nt" data-act="nt" aria-pressed="${r.st === 'nt'}"${d} type="button">Non trovato</button></div>`;
     }
-    return `<article class="inv-row st-${r.st}${modifica ? ' editing' : ''}" style="top:${i * H}px;height:${H - 8}px" data-n="${r.n}" role="listitem">
+    return `<article class="inv-row st-${r.st}${modifica ? ' editing' : ''}${r.g7 < 0 ? ' negativa' : ''}" style="top:${i * H}px;height:${H - 8}px" data-n="${r.n}" role="listitem">
       <div class="inv-r1"><b class="inv-code" title="${esc(r.c)}">${esc(r.c.trim())}</b><span class="tag ${r.st === 'ok' ? 'ok' : r.st === 'da' ? 'acc' : r.st === 'diff' ? 'warn' : 'bad'}">${modifica ? 'In modifica' : STATI[r.st]}</span></div>
       <div class="inv-desc">${esc(r.d)}</div>
-      <div class="inv-g7">G7: <b class="${r.g7 < 0 ? 'neg' : ''}">${fq(r.g7)} ${esc(r.um)}</b></div>${cont}
-      <div class="inv-meta"><span>${esc(meta)}</span>${link}</div>
+      <div class="inv-g7">G7: <b class="${r.g7 < 0 ? 'neg' : ''}">${fq(r.g7)} ${esc(r.um)}</b>${neg ? ' <span class="tag bad">negativa</span>' : ''}</div>
+      <div class="inv-val" title="${esc(acq)}">${val}${S.resp && I.cur.stato !== 'chiuso' ? ' <button class="linkbtn" data-act="costo" type="button">Cambia costo</button>' : ''}</div>${cont}
+      <div class="inv-meta"><span title="${esc(acq)}">${esc(meta)}${acq ? ' · ' + esc(acq) : ''}</span>${link}</div>
       ${azioni}
     </article>`;
   }
@@ -216,6 +246,7 @@
   async function conta(n, st, q) {
     if (I.cur.stato === 'chiuso') return;
     const r = I.byN.get(n); if (!r) return;
+    if (st === 'ok' && r.g7 < 0) { toast('Giacenza negativa: scegli “Non trovato” oppure inserisci la quantità contata.'); return; }
     I.edit.delete(n);
     const patch = {st, q, by: st === 'da' ? '' : chi(), at: new Date().toISOString()};
     const prima = {st: r.st, q: r.q, by: r.by, at: r.at};
@@ -269,7 +300,7 @@
   /* articoli a peso (KG): si contano metri o pezzi e l'app calcola i kg col peso specifico */
   function calcolaModal(r) {
     const mats = (S.mats || []).map(m => ({g: m.g, d: m.d}));
-    const a = InvPeso.analizza(r.d), m0 = InvPeso.materiale(r.gr, r.d, mats);
+    const a = InvPeso.analizza(r.d), m0 = InvPeso.materiale('', r.d, mats);
     const opz = [];
     mats.filter(m => m.d != null).forEach(m => opz.push({fonte: 'sfridi', nome: m.g, rho: m.d}));
     Object.entries(InvPeso.INDICATIVI).filter(([k]) => !/ACCIAIAL/.test(k)).forEach(([k, v]) => opz.push({fonte: 'indicativo', nome: k, rho: v}));
@@ -323,6 +354,31 @@
     dim();
   }
 
+  /* correzione del costo unitario: solo il responsabile (in Supabase è bloccata anche nel database) */
+  function costoModal(r) {
+    if (!S.resp) { toast('Solo il responsabile può cambiare il costo.'); return; }
+    if (I.cur.stato === 'chiuso') return;
+    const fv = x => x == null ? '' : String(x).replace('.', ',');
+    openModal(`<h3>Costo unitario</h3>
+      <p class="calc" style="margin:0"><b>${esc(r.c.trim())}</b> · ${esc(r.d)}<br>Costo in G7: <b>${r.cg == null ? 'mancante' : fe(r.cg)}</b>${r.cc != null ? ` · corretto da ${esc(r.cc_da || '')}` : ''}</p>
+      <div class="field"><label for="ccV">Nuovo costo unitario (€)</label><input id="ccV" inputmode="decimal" autocomplete="off" value="${fv(costo(r))}"></div>
+      <div class="notice"><b>Attenzione:</b> il nuovo costo vale solo nell'app. Per cambiarlo in G7 va aggiornato lì: dal riepilogo si scarica il foglio “Costi corretti”.</div>
+      <div class="actions" style="flex-wrap:wrap"><button class="btn ghost" data-close type="button">Annulla</button>
+        ${r.cc != null ? '<button class="btn" id="ccRip" type="button">Ripristina costo G7</button>' : ''}<button class="btn primary" id="ccOk" type="button">Salva costo</button></div>`);
+    const salva = async v => {
+      try {
+        const patch = await I.store.cambiaCosto(I.cur.id, r.n, v, chi());
+        Object.assign(r, patch); closeModal(); toast(v == null ? 'Costo G7 ripristinato' : 'Costo corretto'); aggiornaProgresso(); disegna();
+      } catch (e) { toast(errMsg(e)); }
+    };
+    $('ccOk').onclick = () => {
+      const v = parseNum($('ccV').value);
+      if (v == null || v < 0) { toast('Scrivi un costo valido (zero o più).'); return; }
+      salva(r.cg != null && v === r.cg ? null : v);
+    };
+    if ($('ccRip')) $('ccRip').onclick = () => salva(null);
+  }
+
   function segnalaModal() {
     openModal(`<h3>Articolo trovato ma non in G7</h3>
       <p class="calc" style="margin:0">È solo una segnalazione: non finisce nel file per G7, perché G7 deve prima accettare l'articolo. Compare nel riepilogo.</p>
@@ -351,13 +407,17 @@
   }
   function riepilogoModal() {
     const c = conteggi(), chiuso = I.cur.stato === 'chiuso', resp = S.resp, dif = c.cambiano;
-    const righe = dif.slice(0, 200).map(r => `<tr><td>${esc(r.dep || '—')}</td><td>${esc(r.c.trim())}</td><td>${esc(r.d)}</td><td class="r">${fq(r.g7)}</td><td class="r">${fq(r.q)}</td><td class="r"><b>${r.q - r.g7 > 0 ? '+' : ''}${fq(r.q - r.g7)}</b></td><td>${esc(r.um)}</td></tr>`).join('');
+    const righe = dif.slice(0, 200).map(r => `<tr><td>${esc(r.dep || '—')}</td><td>${esc(r.c.trim())}</td><td>${esc(r.d)}</td><td class="r">${fq(r.g7)}</td><td class="r">${fq(r.q)}</td><td class="r"><b>${r.q - r.g7 > 0 ? '+' : ''}${fq(r.q - r.g7)}</b></td><td>${esc(r.um)}</td><td class="r">${fd(valCont(r) - valG7(r))}</td></tr>`).join('');
+    const pd = totaliDeposito(), tt = pd.reduce((t, d) => ({n: t.n + d.n, fatti: t.fatti + d.fatti, vg: t.vg + d.vg, vc: t.vc + d.vc}), {n: 0, fatti: 0, vg: 0, vc: 0});
+    const tabDep = `<div class="diffbox"><table class="diff"><thead><tr><th>Deposito</th><th class="r">Valore G7</th><th class="r">Valore contato</th><th class="r">Differenza</th><th class="r">Verificati</th></tr></thead><tbody>${pd.map(d => `<tr><td>${esc(d.dep || '(vuoto)')}</td><td class="r">${fe(d.vg)}</td><td class="r">${fe(d.vc)}</td><td class="r">${fd(d.vc - d.vg)}</td><td class="r">${fi(d.fatti)} / ${fi(d.n)}</td></tr>`).join('')}
+      <tr><td><b>Totale</b></td><td class="r"><b>${fe(tt.vg)}</b></td><td class="r"><b>${fe(tt.vc)}</b></td><td class="r"><b>${fd(tt.vc - tt.vg)}</b></td><td class="r"><b>${fi(tt.fatti)} / ${fi(tt.n)}</b></td></tr></tbody></table></div>`;
     openModal(`<h3>${chiuso ? 'Riepilogo inventario' : 'Riepilogo e chiusura'}</h3>
       <div class="inv-sum">
         <div><b>${fi(c.ok)}</b><small>OK</small></div><div><b>${fi(dif.length)}</b><small>con giacenza da correggere</small></div>
         <div><b>${fi(c.nt - dif.filter(r => r.st === 'nt').length)}</b><small>non trovati già a 0 in G7</small></div><div><b>${fi(c.da)}</b><small>non verificati (restano come in G7)</small></div>
         <div><b>${fi(I.segn.length)}</b><small>segnalazioni (non vanno in G7)</small></div></div>
-      ${dif.length ? `<div class="diffbox"><table class="diff"><thead><tr><th>Dep.</th><th>Codice</th><th>Descrizione</th><th class="r">G7</th><th class="r">Contato</th><th class="r">Diff.</th><th>UM</th></tr></thead><tbody>${righe}</tbody></table></div>
+      <h4 style="margin:4px 0 0">Totali per deposito</h4>${tabDep}
+      ${dif.length ? `<h4 style="margin:4px 0 0">Differenze</h4><div class="diffbox"><table class="diff"><thead><tr><th>Dep.</th><th>Codice</th><th>Descrizione</th><th class="r">G7</th><th class="r">Contato</th><th class="r">Diff.</th><th>UM</th><th class="r">Diff. €</th></tr></thead><tbody>${righe}</tbody></table></div>
         ${dif.length > 200 ? `<p class="calc" style="margin:0">Mostro le prime 200 su ${fi(dif.length)}: l'elenco completo è nel foglio Excel delle differenze.</p>` : ''}` : '<p class="calc" style="margin:0">Nessuna differenza rispetto a G7.</p>'}
       <div class="actions" style="flex-wrap:wrap">
         <button class="btn" id="rxDif" type="button">Scarica differenze (Excel)</button>
@@ -391,9 +451,17 @@
     if (!xlsxReady()) return;
     const c = conteggi();
     const wb = XLSX.utils.book_new();
-    const aoa = [['Deposito', 'Gruppo', 'Codice articolo', 'Descrizione', 'UM', 'Giacenza G7', 'Contato', 'Differenza', 'Stato', 'Contato da', 'Quando']]
-      .concat(c.cambiano.map(r => [r.dep, r.gr, r.c, r.d, r.um, r.g7, r.q, Math.round((r.q - r.g7) * 1e6) / 1e6, STATI[r.st], r.by, quandoLungo(r.at)]));
-    XLSX.utils.book_append_sheet(wb, sheet(aoa, [10, 10, 18, 40, 6, 12, 10, 11, 14, 22, 18]), 'Differenze');
+    const e2 = n => Math.round(n * 100) / 100;
+    const aoa = [['Deposito', 'Tipo articolo', 'Codice articolo', 'Descrizione', 'UM', 'Giacenza G7', 'Contato', 'Differenza', 'Costo un.', 'Valore G7', 'Valore contato', 'Differenza €', 'Stato', 'Contato da', 'Quando']]
+      .concat(c.cambiano.map(r => [r.dep, r.tp, r.c, r.d, r.um, r.g7, r.q, Math.round((r.q - r.g7) * 1e6) / 1e6, costo(r) == null ? 'costo mancante' : costo(r), e2(valG7(r)), e2(valCont(r)), e2(valCont(r) - valG7(r)), STATI[r.st], r.by, quandoLungo(r.at)]));
+    XLSX.utils.book_append_sheet(wb, sheet(aoa, [10, 22, 18, 40, 6, 12, 10, 11, 12, 13, 14, 13, 14, 22, 18]), 'Differenze');
+    const pd = totaliDeposito(), tt = pd.reduce((t, d) => ({n: t.n + d.n, fatti: t.fatti + d.fatti, vg: t.vg + d.vg, vc: t.vc + d.vc}), {n: 0, fatti: 0, vg: 0, vc: 0});
+    XLSX.utils.book_append_sheet(wb, sheet([['Deposito', 'Valore G7', 'Valore contato', 'Differenza €', 'Articoli verificati', 'Articoli totali']]
+      .concat(pd.map(d => [d.dep || '(vuoto)', e2(d.vg), e2(d.vc), e2(d.vc - d.vg), d.fatti, d.n]))
+      .concat([['TOTALE', e2(tt.vg), e2(tt.vc), e2(tt.vc - tt.vg), tt.fatti, tt.n]]), [12, 16, 16, 16, 18, 16]), 'Totali per deposito');
+    const cor = I.rows.filter(r => r.cc != null);
+    if (cor.length) XLSX.utils.book_append_sheet(wb, sheet([['Codice articolo', 'Deposito', 'Costo G7', 'Costo corretto', 'Chi', 'Quando']]
+      .concat(cor.map(r => [r.c, r.dep, r.cg == null ? '' : r.cg, r.cc, r.cc_da || '', quandoLungo(r.cc_il)])), [18, 10, 12, 14, 22, 18]), 'Costi corretti');
     if (I.segn.length) XLSX.utils.book_append_sheet(wb, sheet([['Codice', 'Descrizione', 'Quantità', 'UM', 'Deposito', 'Nota', 'Segnalato da', 'Quando']]
       .concat(I.segn.map(s => [s.c, s.d, s.q, s.um, s.dep, s.nota, s.by, quandoLungo(s.at)])), [18, 40, 10, 6, 10, 30, 22, 18]), 'Segnalazioni');
     XLSX.writeFile(wb, `${stem()}_differenze_${dataOggi()}.xlsx`);
@@ -432,6 +500,8 @@
     if (t.closest('#invSegn')) return segnalaModal();
     if (t.closest('#invRiep')) return riepilogoModal();
     if (t.closest('#invNz')) { I.f.nz = !I.f.nz; $('invNz').setAttribute('aria-pressed', I.f.nz); return filtra(); }
+    if (t.closest('#invNc')) { I.f.nc = !I.f.nc; $('invNc').setAttribute('aria-pressed', I.f.nc); return filtra(); }
+    const cd = t.closest('[data-dep]'); if (cd) { I.f.dep = I.f.dep === cd.dataset.dep ? '' : cd.dataset.dep; $('invDep').value = I.f.dep; return filtra(); }
     if (t.closest('#invNeg')) { I.f.neg = !I.f.neg; $('invNeg').setAttribute('aria-pressed', I.f.neg); return filtra(); }
     const ap = t.closest('[data-apri]'); if (ap) return apriSessione(ap.dataset.apri);
     const del = t.closest('[data-del]');
@@ -450,11 +520,12 @@
     else if (a.dataset.act === 'edit') { I.edit.add(r.n); disegna(); }
     else if (a.dataset.act === 'keep') { I.edit.delete(r.n); disegna(); }
     else if (a.dataset.act === 'diff') tastierino(r);
+    else if (a.dataset.act === 'costo') costoModal(r);
   });
   root().addEventListener('change', e => {
     if (e.target.id === 'invFile') { const f = e.target.files[0]; e.target.value = ''; importa(f); }
-    else if (e.target.id === 'invDep') { I.f.dep = e.target.value; riempiGruppi(); filtra(); }
-    else if (e.target.id === 'invGr') { I.f.gr = e.target.value; filtra(); }
+    else if (e.target.id === 'invDep') { I.f.dep = e.target.value; filtra(); }
+    else if (e.target.id === 'invTp') { I.f.tp = e.target.value; filtra(); }
     else if (e.target.id === 'invSt') { I.f.st = e.target.value; filtra(); }
   });
   root().addEventListener('input', e => {

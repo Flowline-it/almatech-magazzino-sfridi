@@ -356,6 +356,18 @@ body.resp .usercard.respOnly{display:flex!important}
 .inv-done-t span{font-weight:500;font-size:14px;margin-left:6px;color:var(--muted)}
 .inv-done.ok{color:var(--ok-text)} .inv-done.diff{color:var(--warn-text)} .inv-done.nt{color:var(--bad-text)}
 .inv-edit{flex:none;min-height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--line-2);background:var(--sunk);color:var(--fg);font-weight:600;font-size:14px;cursor:pointer}
+.inv-deps{display:flex;flex-wrap:wrap;gap:6px}
+.inv-deps .chip{min-height:34px;padding:0 10px;font-size:13px}
+.inv-deps .chip b{font-weight:700;margin-left:2px}
+.inv-vals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.inv-vals div{background:var(--sunk);border-radius:var(--r-md);padding:8px 10px;display:grid;min-width:0}
+.inv-vals small{color:var(--muted);font-size:12px}
+.inv-vals b{font-size:clamp(14px,4.2vw,18px);font-weight:500;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inv-vals b.neg{color:var(--bad)}
+.inv-vals p{grid-column:1/-1;margin:0;font-size:12px}
+.inv-val{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inv-val .linkbtn{font-size:13px;padding:0 4px}
+.inv-row.negativa{border-left:5px solid var(--bad)}
 .inv-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 .inv-sum div{background:var(--sunk);border-radius:var(--r-md);padding:10px 12px;display:grid}
 .inv-sum b{font-size:24px;font-weight:500;letter-spacing:-.02em}
@@ -478,9 +490,9 @@ td.c-sum{display:none}
 
 /* inventario su schermo largo: righe compatte, pulsanti a destra (altezza riga in inventario.js) */
 @media (min-width:900px){
-  .inv-row{grid-template-columns:minmax(0,1.5fr) 160px minmax(0,1fr) 360px;grid-template-rows:auto auto;grid-template-areas:"r1 g7 meta act" "desc g7 cnt act";column-gap:18px;row-gap:2px;align-items:center;padding:10px 12px 10px 18px;border-radius:16px}
+  .inv-row{grid-template-columns:minmax(0,1.5fr) 160px minmax(0,1fr) 360px;grid-template-rows:auto auto auto;grid-template-areas:"r1 g7 meta act" "desc g7 val act" "desc g7 cnt act";column-gap:18px;row-gap:2px;align-items:center;padding:10px 12px 10px 18px;border-radius:16px}
   .inv-r1{grid-area:r1} .inv-desc{grid-area:desc;-webkit-line-clamp:1;max-height:1.4em}
-  .inv-g7{grid-area:g7;display:grid;line-height:1.2} .inv-meta{grid-area:meta;align-self:end} .inv-cnt{grid-area:cnt;align-self:start}
+  .inv-g7{grid-area:g7;display:grid;line-height:1.2} .inv-val{grid-area:val} .inv-meta{grid-area:meta;align-self:end} .inv-cnt{grid-area:cnt;align-self:start}
   .inv-btns,.inv-done{grid-area:act;align-self:center}
 }
 
@@ -553,3 +565,11 @@ html{scrollbar-color:var(--line-2) transparent}
   .seccard:hover{transform:none}
   .inv-bar i{transition:none}
 }
+
+/* inventario: sul telefono i tre valori vanno uno sotto l'altro, altrimenti i numeri grandi si tagliano */
+@media (max-width:520px){
+  .inv-vals{grid-template-columns:1fr;gap:6px}
+  .inv-vals div{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .inv-vals b{font-size:17px;overflow:visible}
+}
+.inv-filters .chips{flex-wrap:wrap}
