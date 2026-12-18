@@ -10,8 +10,6 @@
   const LARGO = 900, H_LARGO = 108, H_STRETTO = 252;
   let H = innerWidth >= LARGO ? H_LARGO : H_STRETTO;
   const BUFFER = 6;              // righe disegnate in più sopra e sotto lo schermo
-  const POLL_MS = 20000;
-  const POLL = false;            // aggiornamento tra più dispositivi: per ora non serve (conta una persona sola)
   const STATI = {da: 'Da verificare', ok: 'OK', diff: 'Diverso', nt: 'Non trovato'};
   const VUOTO = '__vuoto__';     // valore del filtro per "deposito/tipo vuoto"
   const INTERI = new Set(['PZ', 'NR', 'N']);   // per queste unità di misura niente decimali
@@ -32,7 +30,7 @@
 
   const I = {
     sync: null, unsub: null, ultimoErr: '',
-    store: null, userId: null, sess: [], cur: null, rows: [], byN: new Map(), segn: [], view: [], since: '', poll: null, sync: null, unsub: null, ultimoErr: '',
+    store: null, userId: null, sess: [], cur: null, rows: [], byN: new Map(), segn: [], view: [], live: null, liveOk: false, sync: null, unsub: null, ultimoErr: '',
     f: {dep: '', tp: '', nz: false, st: '', neg: false, nc: false, q: ''}, tot: 0, fatti: 0, raf: 0, ready: false, busy: false, edit: new Set(),
   };
   const root = () => $('p-inv');
@@ -45,13 +43,14 @@
     const n = st.inAttesa;
     el.className = 'invsync ' + (n ? (st.offline ? 'off' : 'wait') : 'ok');
     el.textContent = n ? `${fi(n)} ${n === 1 ? 'conteggio in attesa' : 'conteggi in attesa'} di invio${st.offline ? ' · senza rete' : ''}` : (st.offline ? 'Tutto salvato · senza rete' : 'Tutto salvato');
+    el.title = I.liveOk ? 'Aggiornamento in tempo reale attivo: vedi subito i conteggi degli altri dispositivi.' : 'Aggiornamento in tempo reale non attivo: ricarica la pagina per vedere i conteggi degli altri dispositivi.';
   }
   addEventListener('beforeunload', e => { if (I.store && I.store.inAttesa && I.store.inAttesa() > 0) { e.preventDefault(); e.returnValue = ''; } });
 
   /* ------------------------------ avvio ------------------------------ */
   function preparaStore() {
     if (!I.store || I.userId !== (S.user && S.user.id)) {
-      fermaPoll(); Object.assign(I, {cur: null, rows: [], byN: new Map(), view: []});
+      fermaLive(); Object.assign(I, {cur: null, rows: [], byN: new Map(), view: []});
       I.userId = S.user && S.user.id;
       if (I.unsub) { I.unsub(); I.unsub = null; }
       I.store = window.InvStore.supabase(S.sb);
@@ -145,9 +144,8 @@
     I.edit.clear(); I.byN = new Map(I.rows.map(r => [r.n, r]));
     // conteggi fatti ma non ancora arrivati al database (telefono senza rete, pagina chiusa): si rimettono sopra
     for (const x of I.store.codaDi(id)) { const r = I.byN.get(x.n); if (r) Object.assign(r, x.patch); } I.rows.forEach(r => { r.k = norm(r.c + r.d + (r.fo || '')); });
-    I.since = I.rows.reduce((m, r) => r.at > m ? r.at : m, '');
     I.f = {dep: '', tp: '', nz: false, st: '', neg: false, nc: false, q: ''};
-    disegnaDettaglio(); avviaPoll();
+    disegnaDettaglio(); avviaLive();
   }
   function opzioni(valori, vuotoTesto, sel) {
     const v = [...valori].sort((a, b) => a.localeCompare(b, 'it', {numeric: true}));
@@ -271,11 +269,12 @@
     I.edit.delete(n);
     const patch = {st, q, by: st === 'da' ? '' : chi(), at: new Date().toISOString()};
     const prima = {st: r.st, q: r.q, by: r.by, at: r.at};
-    Object.assign(r, patch); if (patch.at > I.since) I.since = patch.at;
+    Object.assign(r, patch);
     aggiornaProgresso(); if (I.f.st) filtraMantenendoPosizione(); else disegna();
     try {
-      const p = await I.store.conta(I.cur.id, n, patch);
-      if (p && p.st !== 'da' && p.by && p.by !== patch.by && p.at !== prima.at) toast(`Attenzione: ${p.by} aveva già contato questo articolo (${fq(p.q)} ${r.um}, ${quando(p.at)}). Vale il tuo conteggio.`);
+      // un'altra persona aveva già contato questo articolo (lo sappiamo grazie all'aggiornamento in tempo reale)
+      if (prima.st !== 'da' && prima.by && prima.by !== patch.by) toast(`Attenzione: ${prima.by} aveva già contato questo articolo (${fq(prima.q)} ${r.um}, ${quando(prima.at)}). Vale il tuo conteggio.`);
+      await I.store.conta(I.cur.id, n, patch);
     } catch (e) { Object.assign(r, prima); aggiornaProgresso(); disegna(); toast(errMsg(e)); }
   }
   function filtraMantenendoPosizione() { const y = scrollY; filtra(); scrollTo(0, y); }
@@ -460,7 +459,7 @@
       <div class="actions"><button class="btn ghost" data-close type="button">Torna indietro</button><button class="btn primary" id="cfChiudi" type="button">Chiudi inventario</button></div>`);
     $('cfChiudi').onclick = async () => {
       $('cfChiudi').disabled = true;
-      try { I.cur = Object.assign(I.cur, await I.store.chiudi(I.cur.id, chi())); fermaPoll(); await salvaCopiaInArchivio(); closeModal(); toast('Inventario chiuso'); disegnaDettaglio(); riepilogoModal(); }
+      try { I.cur = Object.assign(I.cur, await I.store.chiudi(I.cur.id, chi())); fermaLive(); await salvaCopiaInArchivio(); closeModal(); toast('Inventario chiuso'); disegnaDettaglio(); riepilogoModal(); }
       catch (e) { $('cfChiudi').disabled = false; toast(errMsg(e)); }
     };
   }
@@ -529,25 +528,57 @@
     b.disabled = false; b.textContent = t;
   }
 
-  /* ------------------------------ più persone insieme (solo Supabase) ------------------------------ */
-  function avviaPoll() {
-    fermaPoll(); if (!POLL || I.cur.stato === 'chiuso') return;
-    I.poll = setInterval(async () => {
-      if (!I.cur || root().hidden || document.hidden || !S.user) return;
-      try {
-        const nuove = await I.store.modificate(I.cur.id, I.since); if (!nuove.length) return;
-        for (const n of nuove) { const r = I.byN.get(n.n); if (r) { Object.assign(r, {st: n.st, q: n.q, by: n.by, at: n.at}); if (n.at > I.since) I.since = n.at; } }
-        aggiornaProgresso(); disegna();
-      } catch (e) { /* riproverà al prossimo giro */ }
-    }, POLL_MS);
+  /* ------------------------------ più dispositivi insieme (tempo reale) ------------------------------ */
+  /* Quando un altro dispositivo conta un articolo o corregge un costo, qui la riga cambia da sola.
+     Se la rete cade e poi torna, si ricarica tutto dal database per recuperare quello che si è perso. */
+  function avviaLive() {
+    fermaLive(); if (!I.cur || I.cur.stato === 'chiuso') return;
+    const id = I.cur.id; let prima = true; I.liveOk = false;
+    I.live = I.store.ascoltaSessione(id, {
+      riga: n => {
+        if (!I.cur || I.cur.id !== id) return;
+        const r = I.byN.get(n.n); if (!r) return;
+        if (I.store.codaDi(id).some(x => x.n === n.n)) return;     // un mio conteggio sta ancora partendo: vale quello
+        const cambiato = r.st !== n.st || r.q !== n.q || r.cc !== n.cc;
+        if (!cambiato) return;                                      // è l'eco di quello che ho appena fatto io
+        Object.assign(r, {st: n.st, q: n.q, by: n.by, at: n.at, cc: n.cc, cc_da: n.cc_da, cc_il: n.cc_il});
+        if (I.edit.has(r.n)) I.edit.delete(r.n);
+        aggiornaProgresso(); if (I.f.st) filtraMantenendoPosizione(); else disegna();
+      },
+      sessione: s => {
+        if (!I.cur || I.cur.id !== id || s.stato !== 'chiuso' || I.cur.stato === 'chiuso') return;
+        Object.assign(I.cur, {stato: 'chiuso', chiuso_il: s.chiuso_il, chiuso_da: s.chiuso_da_nome});
+        fermaLive(); disegnaDettaglio(); toast('Inventario chiuso dal responsabile: ora è solo da consultare.');
+      },
+      stato: st => {
+        const ok = st === 'SUBSCRIBED'; I.liveOk = ok; mostraSync();
+        if (ok && !prima) ricaricaDalDatabase();                    // tornata la connessione: recupero ciò che mi sono perso
+        if (ok) prima = false;
+      },
+    });
   }
-  function fermaPoll() { if (I.poll) { clearInterval(I.poll); I.poll = null; } }
+  function fermaLive() { if (I.live) { I.live(); I.live = null; } I.liveOk = false; }
+  async function ricaricaDalDatabase() {
+    if (!I.cur) return; const id = I.cur.id;
+    try {
+      const [fresche, el] = await Promise.all([I.store.righe(id), I.store.elenco()]);
+      if (!I.cur || I.cur.id !== id) return;
+      const inCoda = new Set(I.store.codaDi(id).map(x => x.n));
+      for (const f of fresche) {
+        const r = I.byN.get(f.n); if (!r || inCoda.has(f.n)) continue;
+        Object.assign(r, {st: f.st, q: f.q, by: f.by, at: f.at, cc: f.cc, cc_da: f.cc_da, cc_il: f.cc_il});
+      }
+      const s = el.find(x => x.id === id);
+      if (s && s.stato === 'chiuso' && I.cur.stato !== 'chiuso') { Object.assign(I.cur, s); fermaLive(); disegnaDettaglio(); return; }
+      aggiornaProgresso(); disegna();
+    } catch (e) { /* riproverà alla prossima riconnessione */ }
+  }
 
   /* ------------------------------ eventi ------------------------------ */
   let tq = 0;
   root().addEventListener('click', async e => {
     const t = e.target;
-    if (t.closest('#invBack')) { fermaPoll(); I.cur = null; await caricaElenco(); return; }
+    if (t.closest('#invBack')) { fermaLive(); I.cur = null; await caricaElenco(); return; }
     if (t.closest('#invSegn')) return segnalaModal();
     if (t.closest('#invRiep')) return riepilogoModal();
     if (t.closest('#invNz')) { I.f.nz = !I.f.nz; $('invNz').setAttribute('aria-pressed', I.f.nz); return filtra(); }

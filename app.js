@@ -733,6 +733,18 @@ function leave() {
   sync('off', 'Non collegato'); show('login');
 }
 
+/* Il piano gratuito di Supabase mette in pausa il progetto se resta inattivo per giorni: una volta al giorno
+   (quando qualcuno apre l'app) mandiamo una richiesta leggera. In più c'è un controllo automatico su GitHub
+   (.github/workflows/tieni-sveglio-supabase.yml) che lo fa anche quando nessuno usa l'app. */
+function tieniSvegliaDb() {
+  try {
+    const k = 'supabase-ultimo-ping', ora = Date.now();
+    if (ora - (+localStorage.getItem(k) || 0) < 20 * 3600 * 1000) return;
+    localStorage.setItem(k, String(ora));
+    S.sb.rpc('ping').then(r => { if (r && r.error) localStorage.removeItem(k); }, () => localStorage.removeItem(k));
+  } catch (e) { /* non è importante: riprova al prossimo giro */ }
+}
+
 (async function boot() {
   const C = window.APP_CONFIG || {};
   if (!window.supabase || !C.SUPABASE_URL || /INSERISCI/.test(C.SUPABASE_URL) || !C.SUPABASE_ANON_KEY || /INSERISCI/.test(C.SUPABASE_ANON_KEY)) {
@@ -743,6 +755,7 @@ function leave() {
     return;
   }
   S.sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+  tieniSvegliaDb(); setInterval(tieniSvegliaDb, 6 * 3600 * 1000);
   let current; // undefined finché non arriva il primo stato (anche "nessun accesso")
   S.sb.auth.onAuthStateChange((event, session) => {
     const uid = session && session.user ? session.user.id : null;
