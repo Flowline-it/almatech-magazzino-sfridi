@@ -13,8 +13,10 @@
 (function (root) {
   'use strict';
 
-  const INTESTAZIONI = ['Codice articolo', 'Descrizione articolo', 'UM', 'Esistenza', 'Ubicazione Deposito', 'Lotto',
-    'Scadenza lotto', 'ScortaMinima', 'TipoArticolo', 'S/N', 'Obsoleto'];
+  // Struttura DEFINITIVA dell'export G7 (colonne A–J), aggiornata al file del 18/12/2026
+  const INTESTAZIONI = ['Codice articolo', 'Descrizione articolo', 'UM', 'Esistenza', 'Costo un.', 'Valore',
+    'Ubicazione Deposito', 'TipoArticolo', 'Ultima Data Acq', 'Ultimo Fornitore Acq'];
+  const COLONNE = 'ABCDEFGHIJ'.split('');
   const SHEET_PATH = 'xl/worksheets/sheet1.xml';
   const SST_PATH = 'xl/sharedStrings.xml';
 
@@ -68,24 +70,36 @@
 
   const numero = v => { const n = Number(v); return isFinite(n) ? n : null; };
 
+  /* numero di serie di Excel → data "aaaa-mm-gg" */
+  const dataIso = v => { const n = numero(v); return n == null ? '' : new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 864e5).toISOString().slice(0, 10); };
+  const euro2 = n => Math.round(n * 100) / 100;
+
   /* ---------------------------------------------------------------
    * Legge l'export di G7.
    * Restituisce { righe, riepilogo, avvisi }. Ogni riga articolo:
    *   n  numero di riga nel foglio (serve all'export)
-   *   c  codice (spazi finali conservati)   d descrizione   um
-   *   g7 esistenza (numero; vuota = 0)      ub ubicazione   ob obsoleto
-   *   dep deposito ("" = senza deposito)    gr gruppo
+   *   c  codice (spazi conservati)   d descrizione   um
+   *   g7 esistenza (numero; vuota = 0)
+   *   cg costo unitario di G7 (null se manca)   v valore del file (null se manca)
+   *   ub ubicazione   tp tipo articolo   da ultima data acquisto (aaaa-mm-gg o "")   fo ultimo fornitore
+   *   dep deposito ("" = senza deposito)
    * --------------------------------------------------------------- */
   async function leggiG7(buf) {
     const {sheet, sst} = await aprirePacchetto(buf);
     const [xmlSheet, xmlSst] = await Promise.all([sheet.async('string'), sst ? sst.async('string') : Promise.resolve('')]);
     const S = leggiStringhe(xmlSst);
     const testo = c => (!c || c.v == null) ? '' : (c.t === 's' ? (S[+c.v] || '') : (c.t === 'str' || c.t === 'inlineStr') ? unesc(c.v) : c.v);
+    // numero di una cella: vuota o stringa vuota = null
+    const num = c => {
+      if (!c || c.v == null) return null;
+      if (c.t == null || c.t === 'n') return numero(c.v);
+      const t = testo(c).trim(); return t === '' ? null : numero(t.replace(',', '.'));
+    };
 
     const righe = [], avvisi = [];
     const chiavi = new Map();
-    let dep = '', gr = '', haIntestazioni = false, sezioni = 0, negativi = 0, nonZero = 0, nVuoteD = 0;
-    const gruppi = new Set(), depositi = new Set();
+    let dep = '', haIntestazioni = false, sezioni = 0, negativi = 0, nonZero = 0, senzaCosto = 0, sommaFile = 0;
+    const depositi = new Map();
 
     const reRiga = /<row\s([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g; let m;
     while ((m = reRiga.exec(xmlSheet))) {
@@ -93,30 +107,35 @@
       if (!nr) continue;
       const celle = leggiCelle(m[2] || '');
       if (nr === 1) {
-        const h = 'ABCDEFGHIJK'.split('').map(col => testo(celle[col]).trim());
+        const h = COLONNE.map(col => testo(celle[col]).trim());
         const diversa = INTESTAZIONI.findIndex((x, i) => x.toLowerCase() !== h[i].toLowerCase());
-        if (diversa >= 0) throw new ErroreFile(`Le intestazioni non sono quelle di un export G7: nella colonna ${'ABCDEFGHIJK'[diversa]} mi aspetto “${INTESTAZIONI[diversa]}” e trovo “${h[diversa] || 'vuoto'}”.`);
+        const extra = Object.keys(celle).filter(k => !COLONNE.includes(k) && testo(celle[k]).trim() !== '');
+        if (diversa >= 0 || extra.length) {
+          const trovate = h.concat(extra.map(k => testo(celle[k]).trim())).filter(Boolean);
+          throw new ErroreFile(`Le colonne del file non sono quelle dell'export G7 atteso.\nColonne trovate: ${trovate.join(' · ') || '(nessuna)'}.\nColonne attese: ${INTESTAZIONI.join(' · ')}.`);
+        }
         haIntestazioni = true; continue;
       }
       if (!haIntestazioni) throw new ErroreFile('Il file non parte con le intestazioni di G7 nella prima riga.');
       const a = testo(celle.A);
       if (!a && !Object.values(celle).some(c => c.v != null || c.f)) continue; // riga vuota
-      if (!a) continue; // riga del totale (solo formula SUBTOTAL in D)
-      const altre = 'BCDEFGHIJK'.split('').some(col => celle[col] && (celle[col].f || testo(celle[col]).trim() !== ''));
-      if (!altre && /^Codice deposito:/i.test(a)) { dep = a.slice(a.indexOf(':') + 1).trim(); sezioni++; depositi.add(dep); continue; }
-      if (!altre && /^Gruppo:/i.test(a)) { gr = a.slice(a.indexOf(':') + 1).trim(); sezioni++; continue; }
+      if (!a) continue; // riga del totale (solo formula SUBTOTAL)
+      const altre = COLONNE.slice(1).some(col => celle[col] && (celle[col].f || testo(celle[col]).trim() !== ''));
+      if (!altre && /^Codice dep(osito)?:/i.test(a)) { dep = a.slice(a.indexOf(':') + 1).trim(); sezioni++; if (!depositi.has(dep)) depositi.set(dep, 0); continue; }
 
-      const d = celle.D, esistenza = d && d.t == null && d.v != null ? numero(d.v) : (d && d.t === 's' ? numero(testo(d).replace(',', '.')) : null);
-      if (d && d.t === 's' && testo(d).trim() === '') nVuoteD++;
+      const esistenza = num(celle.D), costo = num(celle.E), valoreFile = num(celle.F);
       const riga = {
         n: nr, c: a, d: testo(celle.B), um: testo(celle.C).trim(), g7: esistenza == null ? 0 : esistenza,
-        ub: testo(celle.E).trim(), ob: /^(true|vero|1)$/i.test(testo(celle.K).trim()), dep, gr,
+        cg: costo, v: valoreFile, ub: testo(celle.G).trim(), tp: testo(celle.H).trim(),
+        da: dataIso(celle.I && celle.I.t == null ? celle.I.v : null), fo: testo(celle.J).trim(), dep,
       };
       if (riga.g7 !== 0) nonZero++;
       if (riga.g7 < 0) negativi++;
-      gruppi.add(gr);
-      const k = [riga.c, riga.dep, riga.ub].join('\u0001');
-      if (chiavi.has(k)) avvisi.push(`Codice ${riga.c.trim()} ripetuto nel deposito ${riga.dep || '(vuoto)'}${riga.ub ? ' e ubicazione ' + riga.ub : ''} (righe ${chiavi.get(k)} e ${nr}).`);
+      if (riga.cg == null) senzaCosto++;
+      sommaFile += valoreFile || 0;
+      depositi.set(dep, (depositi.get(dep) || 0) + 1);
+      const k = [riga.c, riga.dep].join('\\u0001');
+      if (chiavi.has(k)) avvisi.push(`Codice ${riga.c.trim()} ripetuto nel deposito ${riga.dep || '(vuoto)'} (righe ${chiavi.get(k)} e ${nr}).`);
       else chiavi.set(k, nr);
       righe.push(riga);
     }
@@ -125,9 +144,10 @@
     return {
       righe, avvisi,
       riepilogo: {
-        articoli: righe.length, codiciDistinti: new Set(righe.map(r => r.c)).size, gruppi: gruppi.size, senzaGruppo: righe.filter(r => !r.gr).length,
-        depositi: depositi.size, senzaDeposito: righe.filter(r => !r.dep).length,
-        conGiacenza: nonZero, negativi, sezioni, esistenzaVuota: nVuoteD,
+        articoli: righe.length, codiciDistinti: new Set(righe.map(r => r.c)).size,
+        depositi: [...depositi.keys()].filter(d => depositi.get(d) > 0).length, perDeposito: Object.fromEntries([...depositi].filter(([, n]) => n > 0)),
+        senzaDeposito: righe.filter(r => !r.dep).length,
+        conGiacenza: nonZero, negativi, senzaCosto, sezioni, valoreG7: euro2(sommaFile),
       },
     };
   }

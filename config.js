@@ -16,9 +16,17 @@ window.APP_CONFIG = {
    *                e restano solo nel browser di chi prova l'app. Per mostrare l'app al cliente.
    *   'supabase' → dati condivisi nel database Supabase, con login vero (vedi README).
    */
-  MODALITA: 'demo',
+  MODALITA: 'supabase',
+
+  /*
+   * MOSTRA_STORICO: lo storico delle modifiche (chi ha cambiato cosa e quando) è già registrato nel database
+   * (tabella storico_modifiche, vedi supabase/migrations/004_storico_modifiche.sql), ma per ora l'app NON ha
+   * una schermata per vederlo: resta false. Si consulta da SQL (vedi README). L'interfaccia, con filtri e
+   * pulsante Ripristina, verrà definita con il cliente: quando ci sarà, si accenderà da qui.
+   */
+  MOSTRA_STORICO: false,
 
   // Usati solo con MODALITA: 'supabase'
-  SUPABASE_URL: 'INSERISCI_QUI_PROJECT_URL',
-  SUPABASE_ANON_KEY: 'INSERISCI_QUI_ANON_KEY'
+  SUPABASE_URL: 'https://ebzxvacdebqkejymqukv.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_sipPc09w8dd2IPJCZuRdPg_-qZYW4q7'
 };
