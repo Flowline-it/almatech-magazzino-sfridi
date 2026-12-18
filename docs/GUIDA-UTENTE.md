@@ -14,7 +14,7 @@ Dopo l'accesso scegli dove lavorare:
 - **A · Gestione sfridi**: trovare, prelevare e caricare sfridi;
 - **B · Inventario**: contare le giacenze esportate da G7.
 
-Per cambiare sezione: su telefono tocca la pillola nera in alto (torni alla scelta), su PC usa il selettore **A Sfridi / B Inventario** in alto oppure il logo Almatech.
+Per cambiare sezione: su telefono tocca la pillola nera in alto (torni alla scelta), su PC usa il selettore **A Inventario / B Sfridi** in alto oppure il logo Almatech.
 Su telefono le schede della sezione sono nella barra in basso e il pulsante tondo **+** serve a caricare uno sfrido.
 Luna e sole, in alto su PC, scelgono il tema scuro o chiaro.
 
@@ -70,7 +70,7 @@ Dalla scelta iniziale apri **B · Inventario**.
 
 **Chi conta (anche da telefono)**
 1. Apri l'inventario con **Continua a contare**.
-2. Per dividere il lavoro usa i filtri **deposito** e **tipo articolo**, oppure tocca un deposito nella riga dei depositi (vedi anche quanti ne hai già verificati). Si cerca per codice, descrizione o fornitore. Vanno verificati **tutti** gli articoli, anche quelli con giacenza 0. Per vedere solo quelli con giacenza accendi “Solo giacenza ≠ 0”; “Negativi” e “Costo mancante” mostrano i casi particolari.
+2. Per dividere il lavoro usa i filtri **deposito** e **tipo articolo**, oppure tocca un deposito nella riga dei depositi (vedi anche quanti ne hai già verificati). Si cerca per codice, descrizione o fornitore. Su telefono i filtri restano nascosti: tocca **Filtri** per aprirli (il numero accanto dice quanti ne hai attivi) e scorrendo la pagina non ti stanno davanti. Vanno verificati **tutti** gli articoli, anche quelli con giacenza 0. Per vedere solo quelli con giacenza accendi “Solo giacenza ≠ 0”; “Negativi” e “Costo mancante” mostrano i casi particolari.
 3. Per ogni articolo guarda quanto c'è davvero:
    - **OK**: la quantità è quella di G7;
    - **Diverso**: scrivi la quantità contata col tastierino (i decimali si usano solo per KG, MT, MQ…);

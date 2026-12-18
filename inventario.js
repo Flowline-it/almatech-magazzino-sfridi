@@ -7,7 +7,7 @@
   'use strict';
   // altezza fissa di una riga in lista (px): serve alla lista "a finestra".
   // Su schermi larghi (iPad orizzontale, PC) la riga è compatta, su telefono è una scheda alta.
-  const LARGO = 900, H_LARGO = 108, H_STRETTO = 252;
+  const LARGO = 900, H_LARGO = 108, H_STRETTO = 210;
   let H = innerWidth >= LARGO ? H_LARGO : H_STRETTO;
   const BUFFER = 6;              // righe disegnate in più sopra e sotto lo schermo
   const STATI = {da: 'Da verificare', ok: 'OK', diff: 'Diverso', nt: 'Non trovato'};
@@ -168,12 +168,15 @@
         <div class="inv-vals" id="invVals"></div></div>
       <div class="inv-filters">
         <input class="search" id="invQ" type="search" placeholder="Cerca codice o descrizione…" aria-label="Cerca" value="${esc(I.f.q)}" autocomplete="off">
-        <select id="invDep" aria-label="Deposito">${opzioni(deps, 'Tutti i depositi', I.f.dep)}</select>
-        <select id="invTp" aria-label="Tipo articolo">${opzioni(tipi, 'Tutti i tipi', I.f.tp)}</select>
-        <select id="invSt" aria-label="Stato">${['', 'da', 'ok', 'diff', 'nt'].map(k => `<option value="${k}"${I.f.st === k ? ' selected' : ''}>${k ? STATI[k] : 'Tutti gli stati'}</option>`).join('')}</select>
-        <div class="chips"><button class="chip" id="invNz" aria-pressed="${I.f.nz}" type="button">Solo giacenza ≠ 0</button>
-          <button class="chip" id="invNeg" aria-pressed="${I.f.neg}" type="button">Negativi</button>
-          <button class="chip" id="invNc" aria-pressed="${I.f.nc}" type="button">Costo mancante</button></div>
+        <button class="btn inv-filtbtn" id="invFiltBtn" type="button" aria-expanded="${!!I.filtAperti}" aria-controls="invFiltBox">Filtri <span class="count" id="invFiltN"></span></button>
+        <div class="inv-filtbox${I.filtAperti ? ' open' : ''}" id="invFiltBox">
+          <select id="invDep" aria-label="Deposito">${opzioni(deps, 'Tutti i depositi', I.f.dep)}</select>
+          <select id="invTp" aria-label="Tipo articolo">${opzioni(tipi, 'Tutti i tipi', I.f.tp)}</select>
+          <select id="invSt" aria-label="Stato">${['', 'da', 'ok', 'diff', 'nt'].map(k => `<option value="${k}"${I.f.st === k ? ' selected' : ''}>${k ? STATI[k] : 'Tutti gli stati'}</option>`).join('')}</select>
+          <div class="chips"><button class="chip" id="invNz" aria-pressed="${I.f.nz}" type="button">Solo giacenza ≠ 0</button>
+            <button class="chip" id="invNeg" aria-pressed="${I.f.neg}" type="button">Negativi</button>
+            <button class="chip" id="invNc" aria-pressed="${I.f.nc}" type="button">Costo mancante</button></div>
+        </div>
       </div>
       <div class="inv-list" id="invList" role="list"></div>
       <div class="foot"><span id="invCount"></span></div>`;
@@ -184,6 +187,8 @@
     const f = I.f, q = norm(f.q);
     I.view = I.rows.filter(r => uguale(f.dep, r.dep) && uguale(f.tp, r.tp) && (!f.nz || r.g7 !== 0) && (!f.neg || r.g7 < 0) && (!f.nc || costo(r) == null)
       && (!f.st || r.st === f.st) && (!q || r.k.includes(q)));
+    const nf = [f.dep, f.tp, f.st].filter(Boolean).length + [f.nz, f.neg, f.nc].filter(Boolean).length;
+    $('invFiltN').textContent = nf || '';
     const l = $('invList'); l.style.height = I.view.length * H + 'px';
     aggiornaProgresso(); disegna();
     $('invCount').textContent = I.view.length ? `${fi(I.view.length)} articoli in elenco` : 'Nessun articolo con questi filtri.';
@@ -581,6 +586,7 @@
     if (t.closest('#invBack')) { fermaLive(); I.cur = null; await caricaElenco(); return; }
     if (t.closest('#invSegn')) return segnalaModal();
     if (t.closest('#invRiep')) return riepilogoModal();
+    if (t.closest('#invFiltBtn')) { I.filtAperti = !I.filtAperti; $('invFiltBox').classList.toggle('open', I.filtAperti); $('invFiltBtn').setAttribute('aria-expanded', I.filtAperti); return; }
     if (t.closest('#invNz')) { I.f.nz = !I.f.nz; $('invNz').setAttribute('aria-pressed', I.f.nz); return filtra(); }
     if (t.closest('#invNc')) { I.f.nc = !I.f.nc; $('invNc').setAttribute('aria-pressed', I.f.nc); return filtra(); }
     const cd = t.closest('[data-dep]'); if (cd) { I.f.dep = I.f.dep === cd.dataset.dep ? '' : cd.dataset.dep; $('invDep').value = I.f.dep; return filtra(); }

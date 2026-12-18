@@ -13,7 +13,7 @@ Realizzata da **Flowline**.
 - **Accesso**: email e password create dal pannello Supabase (*Authentication → Users*) e attivate dal responsabile (scheda *Utenti*). Non c'è registrazione libera.
 - **In locale** (per sviluppare): dalla cartella `python3 -m http.server 8000` e apri `http://localhost:8000`. Serve la connessione a internet (Supabase, caratteri e librerie Excel arrivano da internet). Per collegarsi si usa `config.js`.
 
-Dopo l'accesso, la **home** propone *A · Gestione sfridi*, *B · Inventario* (e *Utenti e accessi* per il responsabile). Il logo Almatech riporta sempre qui; da PC si passa da una sezione all'altra anche con il selettore A/B in alto.
+Dopo l'accesso, la **home** propone *A · Inventario*, *B · Gestione sfridi* (e *Utenti e accessi* per il responsabile). Il logo Almatech riporta sempre qui; da PC si passa da una sezione all'altra anche con il selettore A/B in alto.
 
 ## Cosa fa
 
@@ -79,7 +79,7 @@ node tools/test_inventario_coda.js
 
 ## Aspetto e navigazione
 
-- **Home con due sezioni**: *A · Gestione sfridi* (Magazzino, Movimenti, Materiali e prezzi, Da verificare) e *B · Inventario*. *Utenti* è una terza voce, solo per il responsabile. L'indirizzo cambia con la sezione (`#sfridi`, `#inventario`, `#utenti`), quindi il tasto Indietro del telefono e i preferiti funzionano.
+- **Home con due sezioni**: *A · Inventario* e *B · Gestione sfridi* (Magazzino, Movimenti, Materiali e prezzi, Da verificare). *Utenti* è una terza voce, solo per il responsabile. L'indirizzo cambia con la sezione (`#sfridi`, `#inventario`, `#utenti`), quindi il tasto Indietro del telefono e i preferiti funzionano.
 - **Stile**: card bianche su fondo chiaro, menu a pillole, numeri grandi, barre a segmenti; colori e logo Almatech (`img/`). C'è il tema scuro (luna/sole in alto; senza scelta segue il telefono o il PC).
 - **Telefono** (sotto 760 px): menu della sezione in basso, pulsante tondo “+” per caricare uno sfrido, lotti come schede, finestre che salgono dal basso. Nell'inventario, sopra i 900 px gli articoli diventano righe compatte con i pulsanti a destra (comodo su iPad orizzontale e PC).
 
@@ -89,7 +89,7 @@ node tools/test_inventario_coda.js
 |---|---|---|
 | Pagina web | `index.html`, `style.css`, `app.js` | Sito statico, nessuna compilazione. Librerie da CDN: SheetJS 0.18.5 (Excel), supabase-js 2.45.4 |
 | Impostazioni | `config.js` | Indirizzo e chiave del progetto Supabase, e `MOSTRA_STORICO` |
-| Inventario | `inventario.js`, `inventario-xlsx.js`, `inventario-peso.js`, `inventario-store.js` | Sezione **B · Inventario**: schermate, lettura/scrittura del file G7 (JSZip 3.10.1 da CDN), salvataggio dati (tabelle e Storage di Supabase, con coda dei conteggi) |
+| Inventario | `inventario.js`, `inventario-xlsx.js`, `inventario-peso.js`, `inventario-store.js` | Sezione **A · Inventario**: schermate, lettura/scrittura del file G7 (JSZip 3.10.1 da CDN), salvataggio dati (tabelle e Storage di Supabase, con coda dei conteggi) |
 | Database | `supabase/migrations/001_schema.sql` | Tabelle, permessi per ruolo, funzioni di prelievo/carico/rettifica |
 | Database inventario | `supabase/migrations/003_inventario.sql` | Tabelle `inventari`, `inventario_righe`, `inventario_segnalazioni`, funzione `cambia_costo`, archivio privato `inventari` e permessi. Si lancia dopo `001` |
 | Storico modifiche | `supabase/migrations/004_storico_modifiche.sql` | Tabella `storico_modifiche`, trigger e funzioni di ripristino (schermata nascosta). Si lancia dopo `003` |
