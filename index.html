@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=202612182000">
+<link rel="stylesheet" href="style.css?v=202612190900">
 <style>html,body{margin:0}[hidden]{display:none!important}</style>
 <script>try{var t=localStorage.getItem('alm-tema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
@@ -50,16 +50,6 @@
     </div>
   </header>
 
-  <div class="demobar" id="demobar" hidden>
-    <span><b>Modalità dimostrazione.</b> Inventario reale al 13/10/2026, prezzi di esempio. Le prove restano solo in questo browser.</span>
-    <span class="demoactions">
-      <span class="seg" role="group" aria-label="Vedi l'app come">
-        <button type="button" data-demo-as="responsabile@demo.it" aria-pressed="true">Responsabile</button>
-        <button type="button" data-demo-as="operatore@demo.it" aria-pressed="false">Operatore</button>
-      </span>
-      <button class="btn small" type="button" id="demoReset">Ripristina dati demo</button>
-    </span>
-  </div>
 
   <div class="syncbar" id="syncbar"><span class="pulse" id="syncDot"></span><span id="syncText">Avvio…</span></div>
 
@@ -70,7 +60,6 @@
     <img class="logo logo-scuro" src="img/almatech-logo-scuro.png" alt="" width="150" height="35">
     <h2>Accedi al magazzino</h2>
     <p>Usa l'email e la password che ti ha dato il responsabile.</p>
-    <p class="notice" id="lDemo" hidden></p>
     <div class="field"><label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="username" required></div>
     <div class="field" id="lPwdBox"><label for="lPwd">Password</label><input id="lPwd" type="password" autocomplete="current-password"></div>
     <div class="err" id="lErr"></div><div class="ok" id="lOk"></div>
@@ -237,13 +226,11 @@
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script defer src="config.js?v=202612182000"></script>
-<script defer src="demo-data.js?v=202612182000"></script>
-<script defer src="demo.js?v=202612182000"></script>
-<script defer src="app.js?v=202612182000"></script>
-<script defer src="inventario-xlsx.js?v=202612182000"></script>
-<script defer src="inventario-peso.js?v=202612182000"></script>
-<script defer src="inventario-store.js?v=202612182000"></script>
-<script defer src="inventario.js?v=202612182000"></script>
+<script defer src="config.js?v=202612190900"></script>
+<script defer src="app.js?v=202612190900"></script>
+<script defer src="inventario-xlsx.js?v=202612190900"></script>
+<script defer src="inventario-peso.js?v=202612190900"></script>
+<script defer src="inventario-store.js?v=202612190900"></script>
+<script defer src="inventario.js?v=202612190900"></script>
 </body>
 </html>

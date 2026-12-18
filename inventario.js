@@ -40,7 +40,7 @@
   function mostraSync() {
     const el = $('invSync'); if (!el) return;
     const st = I.sync || {inAttesa: 0, offline: false};
-    if (!I.store || I.store.nome !== 'supabase') { el.hidden = true; return; }
+    if (!I.store) { el.hidden = true; return; }
     el.hidden = false;
     const n = st.inAttesa;
     el.className = 'invsync ' + (n ? (st.offline ? 'off' : 'wait') : 'ok');
@@ -54,11 +54,9 @@
       fermaPoll(); Object.assign(I, {cur: null, rows: [], byN: new Map(), view: []});
       I.userId = S.user && S.user.id;
       if (I.unsub) { I.unsub(); I.unsub = null; }
-      I.store = S.demo ? window.InvStore.demo() : window.InvStore.supabase(S.sb);
-      if (I.store.usaCoda) {
-        I.store.usaCoda(S.user.id);
-        I.unsub = I.store.ascolta(st => { I.sync = st; mostraSync(); if (st.errore && st.errore !== I.ultimoErr) { I.ultimoErr = st.errore; toast(st.errore); } });
-      }
+      I.store = window.InvStore.supabase(S.sb);
+      I.store.usaCoda(S.user.id);
+      I.unsub = I.store.ascolta(st => { I.sync = st; mostraSync(); if (st.errore && st.errore !== I.ultimoErr) { I.ultimoErr = st.errore; toast(st.errore); } });
     }
   }
   async function apri() {
@@ -146,7 +144,7 @@
     } catch (e) { toast(errMsg(e)); await caricaElenco(); return; }
     I.edit.clear(); I.byN = new Map(I.rows.map(r => [r.n, r]));
     // conteggi fatti ma non ancora arrivati al database (telefono senza rete, pagina chiusa): si rimettono sopra
-    if (I.store.codaDi) for (const x of I.store.codaDi(id)) { const r = I.byN.get(x.n); if (r) Object.assign(r, x.patch); } I.rows.forEach(r => { r.k = norm(r.c + r.d + (r.fo || '')); });
+    for (const x of I.store.codaDi(id)) { const r = I.byN.get(x.n); if (r) Object.assign(r, x.patch); } I.rows.forEach(r => { r.k = norm(r.c + r.d + (r.fo || '')); });
     I.since = I.rows.reduce((m, r) => r.at > m ? r.at : m, '');
     I.f = {dep: '', tp: '', nz: false, st: '', neg: false, nc: false, q: ''};
     disegnaDettaglio(); avviaPoll();
@@ -501,7 +499,7 @@
     XLSX.writeFile(libroCopia(), `${stem()}_COPIA_DI_SICUREZZA_${dataOggi()}.xlsx`);
   }
   async function salvaCopiaInArchivio() {
-    if (!I.store.salvaCopia || typeof XLSX === 'undefined') return;
+    if (typeof XLSX === 'undefined') return;
     try {
       const out = XLSX.write(libroCopia(), {type: 'array', bookType: 'xlsx'});
       await I.store.salvaCopia(I.cur.id, new Blob([out], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), 'copia_alla_chiusura.xlsx');
@@ -533,7 +531,7 @@
 
   /* ------------------------------ più persone insieme (solo Supabase) ------------------------------ */
   function avviaPoll() {
-    fermaPoll(); if (!POLL || I.store.nome !== 'supabase' || I.cur.stato === 'chiuso') return;
+    fermaPoll(); if (!POLL || I.cur.stato === 'chiuso') return;
     I.poll = setInterval(async () => {
       if (!I.cur || root().hidden || document.hidden || !S.user) return;
       try {

@@ -8,15 +8,14 @@ Il team Flowline non ha un background tecnico. Spiega sempre in italiano semplic
 ## Regole fisse
 - Almatech usa il gestionale **G7 Suite** e lo tiene. **Non ci integriamo con G7**: i dati passano solo tramite file Excel esportati da G7 e reimportati in G7.
 - I file da reimportare in G7 devono avere **la stessa struttura del file esportato** (stesse colonne, stesso ordine, stesse righe di intestazione), altrimenti G7 non li accetta.
-- **Modalità demo** (`MODALITA: 'demo'` in `config.js`): si apre `index.html` senza server e i dati restano nel browser. È la modalità attiva.
-- **Modalità Supabase**: lo schema in `supabase/` è pronto ma non va attivato né collegato a un progetto reale finché Almatech non dà l'ok.
+- **Dati su Supabase**: l'app è la versione ufficiale e usa un progetto Supabase (indirizzo e chiave *publishable* in `config.js`: la chiave publishable è fatta per stare nella pagina; la `service_role` no, mai). Le modifiche allo schema vanno in un nuovo file `supabase/migrations/00N_….sql`, che il team esegue a mano nel SQL Editor (non abbiamo accesso diretto al database da qui).
 - Non mettere mai chiavi, password o dati reali del cliente nel repository. I file Excel veri del cliente vanno in `dati-locali/`, che è escluso da git.
-- Ogni funzione nuova deve funzionare in **entrambe** le modalità.
+- Chi tocca il database deve provare anche i permessi per ruolo: l'operatore non deve poter fare le cose del responsabile, nemmeno chiamando direttamente il database.
 - Tieni aggiornati il `README.md` e `docs/GUIDA-UTENTE.md` quando cambia qualcosa per l'utente.
 
 ## Moduli
 1. **Magazzino sfridi** (fatto): ricerca dello sfrido, prelievo intero o con avanzo, carico, rettifica, listino €/kg, export Excel.
-2. **Inventario** (da fare): vedi `docs/SPEC-INVENTARIO.md`.
+2. **Inventario** (fatto, in uso dal 22/12/2026): vedi `docs/SPEC-INVENTARIO.md` e `docs/BRIEF-INVENTARIO-SUPABASE.md`.
 
 ## Come lavoriamo
 - Un branch per ogni funzione, poi una pull request verso `main`.
