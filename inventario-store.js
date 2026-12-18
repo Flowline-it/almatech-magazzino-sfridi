@@ -1,98 +1,15 @@
 /* =====================================================================
  * Inventario — dove vengono salvati i dati.
  *
- * Due versioni con le stesse funzioni, così il resto dell'app non sa quale usa:
- *  - demo:     archivio del browser (IndexedDB), solo su questo dispositivo.
- *              Non usiamo localStorage perché 12.000 righe non ci stanno.
- *  - supabase: database (tabelle inventari, inventario_righe, inventario_segnalazioni,
- *              vedi supabase/migrations/003_inventario.sql) e il file originale nello Storage.
- *              I conteggi passano da una coda nel telefono e partono appena c'è rete.
+ * I dati stanno in Supabase: tabelle inventari, inventario_righe, inventario_segnalazioni
+ * (vedi supabase/migrations/003_inventario.sql) e il file originale nello Storage.
+ * I conteggi passano da una coda nel telefono e partono appena c'è rete.
  *
  * Stati di una riga: 'da' (da verificare) · 'ok' · 'diff' (diverso) · 'nt' (non trovato).
  * ===================================================================== */
 (function (root) {
   'use strict';
   const uid = () => (root.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-
-  /* ------------------------------ demo (IndexedDB) ------------------------------ */
-  function demoStore() {
-    const DBN = 'almatech-inventario-demo-v1';
-    let dbp = null;
-    const open = () => dbp || (dbp = new Promise((ok, ko) => {
-      if (!root.indexedDB) return ko(new Error('Questo browser non permette di salvare i dati dell\'inventario (archivio non disponibile).'));
-      const rq = indexedDB.open(DBN, 1);
-      rq.onupgradeneeded = () => {
-        const d = rq.result;
-        d.createObjectStore('sessioni', {keyPath: 'id'});
-        d.createObjectStore('righe', {keyPath: ['sid', 'n']}).createIndex('sid', 'sid');
-        d.createObjectStore('file');
-        d.createObjectStore('segn', {keyPath: 'id'}).createIndex('sid', 'sid');
-      };
-      rq.onsuccess = () => ok(rq.result); rq.onerror = () => ko(rq.error);
-    }));
-    const req = r => new Promise((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
-    const fine = t => new Promise((ok, ko) => { t.oncomplete = ok; t.onerror = () => ko(t.error); t.onabort = () => ko(t.error); });
-    const tx = async (stores, mode = 'readonly') => (await open()).transaction(stores, mode);
-
-    return {
-      nome: 'demo',
-      async elenco() {
-        const t = await tx(['sessioni']); const l = await req(t.objectStore('sessioni').getAll());
-        return l.sort((a, b) => b.creato_il.localeCompare(a.creato_il));
-      },
-      async crea(meta, righe, buf) {
-        const id = uid();
-        const t = await tx(['sessioni', 'righe', 'file'], 'readwrite');
-        t.objectStore('sessioni').put({id, ...meta, stato: 'aperto', creato_il: new Date().toISOString(), n_righe: righe.length, contate: 0});
-        const rs = t.objectStore('righe');
-        for (const r of righe) rs.put({sid: id, ...r, st: 'da', q: null, by: '', at: ''});
-        t.objectStore('file').put(buf, id);
-        await fine(t); return id;
-      },
-      async righe(id) {
-        const t = await tx(['righe']); return req(t.objectStore('righe').index('sid').getAll(id));
-      },
-      /* salva il conteggio di una riga; restituisce com'era prima (per avvisare) */
-      async conta(id, n, patch) {
-        const t = await tx(['righe', 'sessioni'], 'readwrite');
-        const rs = t.objectStore('righe'), ss = t.objectStore('sessioni');
-        const s = await req(ss.get(id)); if (!s || s.stato !== 'aperto') { t.abort(); throw new Error('Inventario chiuso: non si può più modificare.'); }
-        const prima = await req(rs.get([id, n]));
-        const dopo = {...prima, ...patch}; rs.put(dopo);
-        s.contate = (s.contate || 0) + ((dopo.st !== 'da' ? 1 : 0) - (prima.st !== 'da' ? 1 : 0)); ss.put(s);
-        await fine(t); return prima;
-      },
-      /* correzione costo (cc = null → torna il costo di G7). Solo responsabile: controllo fatto dall'app */
-      async cambiaCosto(id, n, cc, chi) {
-        const t = await tx(['righe', 'sessioni'], 'readwrite');
-        const s = await req(t.objectStore('sessioni').get(id)); if (!s || s.stato !== 'aperto') { t.abort(); throw new Error('Inventario chiuso: non si può più modificare.'); }
-        const rs = t.objectStore('righe'), r = await req(rs.get([id, n]));
-        const patch = cc == null ? {cc: null, cc_da: '', cc_il: ''} : {cc, cc_da: chi, cc_il: new Date().toISOString()};
-        rs.put({...r, ...patch}); await fine(t); return patch;
-      },
-      async modificate() { return []; }, // un solo dispositivo: nessuno cambia i dati da fuori
-      async segnalazioni(id) { const t = await tx(['segn']); return req(t.objectStore('segn').index('sid').getAll(id)); },
-      async aggiungiSegn(id, s) {
-        const t = await tx(['segn', 'sessioni'], 'readwrite');
-        const x = await req(t.objectStore('sessioni').get(id)); if (!x || x.stato !== 'aperto') { t.abort(); throw new Error('Inventario chiuso: non si può più modificare.'); }
-        const r = {id: uid(), sid: id, ...s, at: new Date().toISOString()}; t.objectStore('segn').put(r); await fine(t); return r;
-      },
-      async chiudi(id, chi) {
-        const t = await tx(['sessioni'], 'readwrite'); const st = t.objectStore('sessioni');
-        const s = await req(st.get(id)); if (s.stato === 'chiuso') return s;
-        s.stato = 'chiuso'; s.chiuso_il = new Date().toISOString(); s.chiuso_da = chi; st.put(s); await fine(t); return s;
-      },
-      async file(id) { const t = await tx(['file']); return req(t.objectStore('file').get(id)); },
-      async elimina(id) {
-        const t = await tx(['sessioni', 'righe', 'file', 'segn'], 'readwrite');
-        t.objectStore('sessioni').delete(id); t.objectStore('file').delete(id);
-        for (const [nome, st] of [['righe', t.objectStore('righe')], ['segn', t.objectStore('segn')]]) {
-          const keys = await req(st.index('sid').getAllKeys(id)); keys.forEach(k => st.delete(k));
-        }
-        await fine(t);
-      },
-    };
-  }
 
   /* ------------------------------ Supabase ------------------------------ */
   /* Stati nel database: da_verificare / ok / diverso / non_trovato. Nell'app: da / ok / diff / nt. */
@@ -228,5 +145,5 @@
     };
   }
 
-  root.InvStore = {demo: demoStore, supabase: supabaseStore};
+  root.InvStore = {supabase: supabaseStore};
 })(window);

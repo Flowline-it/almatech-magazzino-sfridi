@@ -96,10 +96,6 @@ body[data-sec="A"] .tabs~.topactions, body[data-sec="B"] .tabs~.topactions, body
 .secpill{display:none}
 
 /* ---------- barre di servizio ---------- */
-.demobar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;background:var(--accent-soft);color:var(--fg);border-radius:var(--r-md);padding:10px 12px 10px 16px;font-size:14px}
-.demobar b{color:var(--accent-text)}
-.demobar > span:first-child{min-width:0;flex:1 1 320px}
-.demoactions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .syncbar{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:-8px}
 .pulse{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
 .pulse.live{background:var(--ok)} .pulse.busy{background:var(--warn)} .pulse.off{background:var(--bad)}
@@ -417,8 +413,6 @@ body.resp .usercard.respOnly{display:flex!important}
   .tabs button[aria-selected="true"] .count{background:#B85C00;color:#FFFFFF}
   body.una-scheda .tabs{display:none!important}
   body.una-scheda .shell{padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
-  .demobar{font-size:13px;padding:10px 12px}
-  .demobar > span:first-child{flex-basis:100%}
   .syncbar{display:none}
   h1{font-size:28px}
   .pagehead{padding:2px 2px 0}
@@ -504,12 +498,6 @@ td.c-sum{display:none}
 @media (max-width:760px){
   .modal .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .modal .field input{width:100%}
-  .demobar{gap:8px}
-  .demobar > span:first-child{font-size:12.5px;line-height:1.35}
-  .demoactions{flex-wrap:nowrap;width:100%;gap:6px}
-  .demoactions .seg{flex:1}
-  .demoactions .seg button{min-height:36px;padding:6px 4px;font-size:13px}
-  .demoactions .btn.small{min-height:42px;font-size:12.5px;padding:0 10px}
 }
 @media (max-width:760px){
   .overlay{grid-template-columns:minmax(0,1fr)}

@@ -37,6 +37,16 @@
     let m = trova(gruppo) || (ALIAS_SFRIDI[gruppo] && trova(ALIAS_SFRIDI[gruppo]));
     if (m) return {nome: m.g, rho: m.d, fonte: 'sfridi'};
     if (g && INDICATIVI[g]) return {nome: gruppo, rho: INDICATIVI[g], fonte: 'indicativo'};
+    // Nel nuovo export G7 non ci sono più i gruppi: il materiale si legge dalla descrizione ("BARRA TONDA IN PA66+GF30 DIAM.15").
+    // Si prova il nome più lungo per primo, così PA66+GF30 vince su PA66, PE+OIL su PE.
+    const D = String(descrizione || '').toUpperCase();
+    const cand = lista.map(x => ({k: String(x.g).toUpperCase(), m: x}));
+    Object.entries(ALIAS_SFRIDI).forEach(([k, v]) => { const t = trova(v); if (t) cand.push({k: k.toUpperCase(), m: t}); });
+    cand.sort((x, y) => y.k.length - x.k.length);
+    for (const c of cand) {
+      const re = new RegExp('(^|[^A-Z0-9+])' + c.k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*') + '(?![A-Z0-9+-])');
+      if (re.test(D)) return {nome: c.m.g, rho: c.m.d, fonte: 'sfridi'};
+    }
     const k = Object.keys(INDICATIVI).find(x => norm(descrizione).includes(x));
     if (k) return {nome: k, rho: INDICATIVI[k], fonte: 'indicativo'};
     return null;

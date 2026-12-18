@@ -5,37 +5,15 @@ Sostituisce i 25 file Excel “INVENTARIO SEMILAVORATI PLASTICI-METALLICI” con
 
 Realizzata da **Flowline**.
 
-> **Stato attuale: modalità dimostrazione.** L'app funziona senza server: parte dall'inventario reale al 13/10/2026 e le prove restano nel browser di chi la usa. Il collegamento al database (Supabase) è già pronto nel codice e si attiva solo dopo l'ok di Almatech.
+> **Stato attuale: versione ufficiale.** L'app usa un database condiviso (Supabase) con login per ogni persona. I dati si salvano da soli nel cloud: si può lavorare da più dispositivi sulla stessa sessione (vedi “Più dispositivi” nell'inventario).
 
-## Provare la demo
+## Aprire l'app
 
-**Sul proprio computer, senza installare nulla**
-1. Su GitHub: **Code** → **Download ZIP**, poi estrai la cartella.
-2. Apri `index.html` con Chrome, Edge o Safari.
-3. Si entra già come **Responsabile**. Con i pulsanti in alto si passa alla vista **Operatore**.
+- **Indirizzo**: quello del sito pubblicato su Netlify (vedi punto 5 della configurazione sotto). Si apre da telefono, tablet o computer.
+- **Accesso**: email e password create dal pannello Supabase (*Authentication → Users*) e attivate dal responsabile (scheda *Utenti*). Non c'è registrazione libera.
+- **In locale** (per sviluppare): dalla cartella `python3 -m http.server 8000` e apri `http://localhost:8000`. Serve la connessione a internet (Supabase, caratteri e librerie Excel arrivano da internet). Per collegarsi si usa `config.js`.
 
-Serve la connessione a internet (caratteri e libreria Excel arrivano da CDN).
-
-**Con un indirizzo da mandare al cliente**
-- **Netlify** (gratuito): *Add new project* → *Deploy manually* → trascina la cartella. Oppure collega il repository GitHub: build command vuoto, publish directory `.`.
-- **GitHub Pages**: su un repository privato richiede un piano GitHub a pagamento.
-
-Chi apre il link vede ognuno la propria copia dei dati: le prove di uno non arrivano agli altri.
-
-**Accessi demo** (password `demo`): `responsabile@demo.it`, `operatore@demo.it`.
-Nella scheda *Utenti* c'è anche `nuovo.utente@demo.it`, in attesa di attivazione, per mostrare come si abilita una persona.
-**Ripristina dati demo** riporta tutto all'inventario del 13/10/2026.
-
-### Percorso consigliato per mostrarla
-
-0. **La home**: dopo l'accesso si sceglie la sezione, *A · Gestione sfridi* o *B · Inventario* (il responsabile vede anche *Utenti e accessi*). Il logo Almatech riporta sempre qui; da PC si passa da una sezione all'altra anche con il selettore A/B in alto.
-1. I numeri in alto: 278 lotti, 580 pezzi, circa 4.217 kg ricavati dai 25 file Excel.
-2. **Trova lo sfrido giusto**: lastra, spessore 20, larghezza 150, lunghezza 300 → il primo risultato è il più adatto.
-3. **Preleva → Taglio con avanzo** su un tondo: l'avanzo rientra da solo con un nuovo codice.
-4. **Materiali e prezzi**: cambia un €/kg e guarda cambiare il valore di magazzino; poi *Scarica listino* / *Importa listino*.
-5. Passa a **Operatore**: stesse operazioni di magazzino, ma niente prezzi né utenti.
-6. **Scarica Excel**: il file per l'inventario di fine anno.
-7. **Da verificare**: le righe ambigue del vecchio inventario, da chiarire con Almatech.
+Dopo l'accesso, la **home** propone *A · Gestione sfridi*, *B · Inventario* (e *Utenti e accessi* per il responsabile). Il logo Almatech riporta sempre qui; da PC si passa da una sezione all'altra anche con il selettore A/B in alto.
 
 ## Cosa fa
 
@@ -62,8 +40,7 @@ Flusso: **export da G7 → import nell'app → conteggio da telefono → chiusur
 - **Articoli a peso (KG)**: si contano metri o pezzi e l'app calcola i kg dal peso specifico (`inventario-peso.js`). I pesi specifici dei metalli non presenti nel magazzino sfridi sono indicativi e vanno confermati da Almatech.
 - **Chiusura ed export**: riepilogo (totali per deposito, differenze con la differenza in €) e **file per G7**. Il file parte dall'originale e cambia **solo la colonna D (Esistenza)** degli articoli con giacenza diversa: colonne Costo e Valore, righe di sezione, ordine, stili, formule SUBTOTAL e nome del foglio restano uguali (G7 ricalcola il Valore da solo). A inventario chiuso non si modifica più.
 - **Copia di sicurezza**: il piano gratuito di Supabase non ha backup giornalieri. Il responsabile ha il pulsante **Scarica copia di sicurezza** (Excel con lo stato attuale) e alla chiusura l'app ne salva una da sola nell'archivio.
-- **Demo**: i dati stanno nell'archivio del browser (IndexedDB), solo su quel dispositivo; tutte le funzioni sopra (tranne coda e login) funzionano uguale. Se la versione con Supabase non fosse pronta, la demo a un solo dispositivo resta il piano di riserva.
-- **Supabase**: login con email e password. I conteggi passano da una **coda nel telefono** e partono appena c'è rete; in alto l'indicatore “Tutto salvato” / “N conteggi in attesa di invio”. Per ora conta **una persona sola**: niente aggiornamenti in tempo reale tra dispositivi (la colonna `versione` c'è già, per aggiungerli in futuro). L'elenco si carica quando si apre l'inventario (serve la rete); la lista è “a finestra”, quindi resta fluida con 11.574 righe.
+- **Salvataggio**: login con email e password. I conteggi passano da una **coda nel telefono** e partono appena c'è rete; in alto l'indicatore “Tutto salvato” / “N conteggi in attesa di invio”. **Più dispositivi**: i dati sono nel cloud, quindi si può aprire la stessa sessione da dispositivi diversi, anche in momenti diversi. Ma per ora **non c'è l'aggiornamento in tempo reale** né l'avviso se due persone contano lo stesso articolo insieme: un altro dispositivo vede i conteggi nuovi solo riaprendo l'inventario, e se due persone contano lo stesso articolo vale l'ultimo conteggio inviato, senza avviso. Va bene per una persona che cambia dispositivo; per più persone insieme si dovrà aggiungere (la colonna `versione` c'è già). L'elenco si carica quando si apre l'inventario (serve la rete); la lista è “a finestra”, quindi resta fluida con 11.574 righe.
 
 ### Storico modifiche (solo base, schermata nascosta)
 
@@ -110,10 +87,9 @@ node tools/test_inventario_coda.js
 
 | Parte | File | Cosa |
 |---|---|---|
-| Pagina web | `index.html`, `style.css`, `app.js` | Sito statico, nessuna compilazione. Librerie da CDN: SheetJS 0.18.5 (Excel), supabase-js 2.45.4 (solo modalità Supabase) |
-| Impostazioni | `config.js` | `MODALITA: 'demo'` oppure `'supabase'`, più indirizzo e chiave del progetto Supabase |
-| Inventario | `inventario.js`, `inventario-xlsx.js`, `inventario-peso.js`, `inventario-store.js` | Sezione **B · Inventario**: schermate, lettura/scrittura del file G7 (JSZip 3.10.1 da CDN), salvataggio dati (demo: archivio del browser; Supabase: tabelle e Storage) |
-| Demo | `demo.js`, `demo-data.js` | Archivio nel browser con le stesse regole del database; dati iniziali (22 materiali, 278 lotti) |
+| Pagina web | `index.html`, `style.css`, `app.js` | Sito statico, nessuna compilazione. Librerie da CDN: SheetJS 0.18.5 (Excel), supabase-js 2.45.4 |
+| Impostazioni | `config.js` | Indirizzo e chiave del progetto Supabase, e `MOSTRA_STORICO` |
+| Inventario | `inventario.js`, `inventario-xlsx.js`, `inventario-peso.js`, `inventario-store.js` | Sezione **B · Inventario**: schermate, lettura/scrittura del file G7 (JSZip 3.10.1 da CDN), salvataggio dati (tabelle e Storage di Supabase, con coda dei conteggi) |
 | Database | `supabase/migrations/001_schema.sql` | Tabelle, permessi per ruolo, funzioni di prelievo/carico/rettifica |
 | Database inventario | `supabase/migrations/003_inventario.sql` | Tabelle `inventari`, `inventario_righe`, `inventario_segnalazioni`, funzione `cambia_costo`, archivio privato `inventari` e permessi. Si lancia dopo `001` |
 | Storico modifiche | `supabase/migrations/004_storico_modifiche.sql` | Tabella `storico_modifiche`, trigger e funzioni di ripristino (schermata nascosta). Si lancia dopo `003` |
@@ -129,7 +105,7 @@ node tools/test_inventario_coda.js
 - `profili`: un profilo per ogni utente, con ruolo e stato (attivo / in attesa).
 - `v_magazzino`: vista con peso e valore già calcolati, utile per report dal pannello Supabase.
 
-### Regole (uguali in demo e su Supabase)
+### Regole
 
 - Un nuovo utente resta **in attesa** finché un responsabile non lo attiva.
 - I pezzi cambiano **solo** con prelievo, carico e correzione: ogni modifica lascia un movimento.
@@ -137,9 +113,9 @@ node tools/test_inventario_coda.js
 
 ---
 
-## Passare ai dati condivisi con Supabase (dopo l'ok di Almatech)
+## Configurare Supabase e il sito (nuovo progetto)
 
-Con Supabase i dati diventano un unico archivio condiviso, con login vero per ogni persona e aggiornamento in tempo reale tra più postazioni.
+Questa è la procedura per creare da zero un progetto (per esempio quando passerà dall'account Flowline a quello di Almatech). Il progetto attuale è già configurato.
 Servono un account [Supabase](https://supabase.com) e uno [Netlify](https://netlify.com). Tempo: circa 30 minuti.
 
 ### 1. Crea il progetto Supabase
@@ -156,7 +132,8 @@ Servono un account [Supabase](https://supabase.com) e uno [Netlify](https://netl
 3. Nuova query: copia tutto `supabase/seed/002_dati_iniziali.sql`, incolla e **Run**.
 4. Per l'inventario: nuova query con tutto `supabase/migrations/003_inventario.sql` e **Run** (crea anche l'archivio privato `inventari` per il file di G7).
 5. Storico modifiche: nuova query con tutto `supabase/migrations/004_storico_modifiche.sql` e **Run**.
-6. Controllo: esegui `select count(*), sum(pezzi) from lotti;` → deve dare **278** e **580**.
+6. Permessi di accesso: nuova query con tutto `supabase/migrations/005_permessi_api.sql` e **Run** (i progetti Supabase nuovi non danno da soli l'accesso alle tabelle: senza questo file, dopo il login compare “permission denied”).
+7. Controllo: esegui `select count(*), sum(pezzi) from lotti;` → deve dare **278** e **580**.
 
 Esegui ogni file **una sola volta**: rieseguirlo darebbe errore perché le tabelle esistono già.
 
@@ -164,9 +141,9 @@ Esegui ogni file **una sola volta**: rieseguirlo darebbe errore perché le tabel
 
 1. Supabase → **Project Settings** → **API**.
 2. Copia **Project URL** e la chiave **anon public**.
-3. Su GitHub apri `config.js` → icona matita → imposta `MODALITA: 'supabase'` e sostituisci `INSERISCI_QUI_PROJECT_URL` e `INSERISCI_QUI_ANON_KEY` con i due valori → **Commit changes**.
+3. Su GitHub apri `config.js` → icona matita → sostituisci `SUPABASE_URL` e `SUPABASE_ANON_KEY` con i due valori → **Commit changes**.
 
-La chiave *anon* è fatta per stare nella pagina: i dati restano protetti da login e permessi.
+La chiave *anon* (o *publishable*) è fatta per stare nella pagina: i dati restano protetti da login e permessi.
 **Non usare mai la chiave `service_role`** in questo file.
 
 ### 4. Impostazioni di accesso in Supabase
@@ -228,7 +205,6 @@ Per la prima conta bastano **due utenti provvisori**, con email e password scelt
 - **Prezzi di esempio.** I €/kg caricati sono indicativi (segnati “esempio”): finché non vengono sostituiti, il valore di magazzino non è reale. Il responsabile li aggiorna dalla scheda *Materiali e prezzi* o con *Importa listino*.
 - **AFV 300** non ha peso specifico: 2 lotti risultano senza peso finché non viene inserito.
 - **Da verificare.** 21 righe del vecchio inventario erano ambigue (quantità mancanti, possibili doppioni, lunghezze scritte in forma non chiara). Sono elencate nella scheda omonima, con il testo originale.
-- **Demo e dati.** In modalità demo ogni browser ha la sua copia: svuotando i dati del browser si riparte dall'inventario iniziale. Per lavorare davvero serve Supabase.
 - **Piano Supabase gratuito.** Un progetto gratuito viene messo in pausa dopo un periodo di inattività e non ha backup automatici giornalieri. Per l'uso quotidiano in produzione valutare il piano a pagamento; nel frattempo usare **Scarica Excel** come copia di sicurezza periodica. Verificare i limiti aggiornati su supabase.com/pricing.
 - **Movimenti.** La scheda Movimenti mostra gli ultimi 500; lo storico completo è nel file di *Scarica Excel*.
 
@@ -236,13 +212,12 @@ Per la prima conta bastano **due utenti provvisori**, con email e password scelt
 
 - Pagina: `index.html` (struttura), `style.css` (aspetto), `app.js` (logica). Non c'è nulla da compilare: si modifica il file e si salva su GitHub.
 - Database: le modifiche allo schema vanno scritte in un nuovo file `supabase/migrations/002_....sql` ed eseguite nel SQL Editor, senza toccare `001_schema.sql` già applicato.
-- Prova in locale: basta aprire `index.html`. Per la modalità Supabase meglio un piccolo server: dalla cartella `python3 -m http.server 8000` e apri `http://localhost:8000`.
+- Prova in locale: dalla cartella `python3 -m http.server 8000` e apri `http://localhost:8000` (si entra con un utente reale del progetto Supabase).
 
 ## Rigenerare i dati iniziali (solo se servisse)
 
 ```bash
 python3 tools/genera_seed.py tools/dati/inventario_iniziale.json tools/dati/materiali.json supabase/seed/002_dati_iniziali.sql
-python3 tools/genera_demo_data.py tools/dati/inventario_iniziale.json tools/dati/materiali.json demo-data.js
 ```
 
 `tools/importa_excel.py` e `tools/segnala_doppioni.py` sono gli script usati per leggere i 25 file Excel originali (non inclusi nel repository) e produrre `tools/dati/inventario_iniziale.json`.

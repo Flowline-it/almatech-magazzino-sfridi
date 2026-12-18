@@ -58,7 +58,6 @@ Lo stesso codice può stare in più depositi (es. `BTPP100G` nel deposito 01 e n
 - Una volta chiusa, la sessione si può consultare ma non modificare.
 
 ### Modalità
-- **Demo**: tutto nel browser, solo per mostrare il flusso a Riotti.
 - **Supabase**: indispensabile nell'uso reale, perché più persone contano da dispositivi diversi. Servono tabelle `inventari` (sessioni) e `inventario_righe` (riga, G7, contato, stato, chi, quando) e i permessi per i ruoli già esistenti.
 
 ## Domande aperte per Riotti
