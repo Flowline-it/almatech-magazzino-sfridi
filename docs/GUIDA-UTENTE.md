@@ -11,8 +11,8 @@ Se vedi “Account in attesa di attivazione”, il responsabile deve ancora atti
 
 Dopo l'accesso scegli dove lavorare:
 
-- **A · Gestione sfridi**: trovare, prelevare e caricare sfridi;
-- **B · Inventario**: contare le giacenze esportate da G7.
+- **A · Inventario**: contare le giacenze esportate da G7;
+- **B · Gestione sfridi**: trovare, prelevare e caricare sfridi.
 
 Per cambiare sezione: su telefono tocca la pillola nera in alto (torni alla scelta), su PC usa il selettore **A Inventario / B Sfridi** in alto oppure il logo Almatech.
 Su telefono le schede della sezione sono nella barra in basso e il pulsante tondo **+** serve a caricare uno sfrido.
@@ -59,7 +59,7 @@ La differenza viene registrata come **rettifica** nello storico.
 
 ## Inventario con l'export di G7
 
-Dalla scelta iniziale apri **B · Inventario**.
+Dalla scelta iniziale apri **A · Inventario**.
 
 **Entrare (versione con Supabase).** Si entra con email e password. Il responsabile vede anche le funzioni riservate (costi, chiusura, utenti); l'operatore no.
 

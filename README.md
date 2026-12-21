@@ -28,7 +28,7 @@ Dopo l'accesso, la **home** propone *A · Inventario*, *B · Gestione sfridi* (e
 
 Non è collegata a G7 Suite (scelta concordata, ottobre 2026).
 
-## Inventario (sezione **B · Inventario**)
+## Inventario (sezione **A · Inventario**)
 
 Flusso: **export da G7 → import nell'app → conteggio da telefono → chiusura → Excel per G7**. Specifica in `docs/SPEC-INVENTARIO.md`, brief del 18/12/2026 in `docs/BRIEF-INVENTARIO-SUPABASE.md`.
 
