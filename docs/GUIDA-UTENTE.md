@@ -5,7 +5,7 @@
 Apri l'indirizzo del magazzino, inserisci email e password.
 Se non ricordi la password: scrivi l'email e premi **“Ricevi un link di accesso via email”**. Dopo essere entrato puoi impostare una nuova password da **Account**.
 
-Se vedi “Account in attesa di attivazione”, il responsabile deve ancora attivarti.
+Se vedi “Account in attesa di approvazione”, il responsabile deve ancora approvarti: lascia la pagina aperta, entri da solo appena ti approva. Se vedi “Accesso non autorizzato”, parlane con il responsabile.
 
 ## Muoversi nell'app
 
@@ -51,7 +51,7 @@ La differenza viene registrata come **rettifica** nello storico.
 
 - **Materiali e prezzi**: modifica €/kg e peso specifico direttamente nella tabella, oppure **Scarica listino** → compila → **Importa listino** (prima di salvare vedi cosa cambia).
 - **Da verificare**: controlla le righe ambigue del vecchio inventario e premi **Segna verificato**.
-- **Utenti e accessi** (nella scelta iniziale): attiva le persone nuove, cambia nome e ruolo, disattiva chi non deve più entrare.
+- **Utenti e accessi** (nella scelta iniziale, evidenziata se qualcuno aspetta): in **In attesa di approvazione** scrivi il nome, scegli **Operatore** o **Responsabile** e premi **Approva** (oppure **Rifiuta**). Se una persona appena creata non compare, premi **Aggiorna elenco**. Per gli attivi puoi cambiare nome e ruolo o premere **Togli accesso**; rifiutati e bloccati si riattivano dall'elenco **Bloccati**. Il tuo ruolo non lo puoi cambiare da solo.
 
 ## Inventario di fine anno
 
