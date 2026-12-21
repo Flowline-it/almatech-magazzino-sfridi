@@ -738,11 +738,11 @@ function aggiungiModal() {
   let ruolo = 'operatore';
   openModal(`<h3>Aggiungi una persona</h3>
     <p class="calc" style="margin:0">Crea il login e lo attiva subito: la persona può entrare con questa email e password.</p>
-    <div class="fields">
+    <div class="fields stack">
       <div class="field wide"><label for="nuEmail">Email</label><input id="nuEmail" type="email" autocomplete="off" autocapitalize="off" placeholder="nome@azienda.it"></div>
       <div class="field wide"><label for="nuNome">Nome e cognome</label><input id="nuNome" type="text" autocomplete="off" placeholder="(facoltativo)"></div>
       ${campoPwd('nuPwd', 'Password (almeno 8 caratteri)')}
-      <div class="field"><span class="lab">Ruolo</span><div class="useg" id="nuRuolo" role="group" aria-label="Ruolo">${Object.entries(RUOLI).map(([k, n]) => `<button type="button" data-r="${k}" aria-pressed="${k === ruolo}">${n}</button>`).join('')}</div></div>
+      <div class="field"><span class="lab">Ruolo</span><div class="useg full" id="nuRuolo" role="group" aria-label="Ruolo">${Object.entries(RUOLI).map(([k, n]) => `<button type="button" data-r="${k}" aria-pressed="${k === ruolo}">${n}</button>`).join('')}</div></div>
     </div>
     <div class="err" id="nuErr"></div>
     <div class="actions"><button class="btn ghost" type="button" data-close>Annulla</button><button class="btn primary" type="button" id="nuOk">Crea persona</button></div>`);
@@ -763,7 +763,7 @@ function aggiungiModal() {
 function credenzialiModal(u) {
   const me = u.id === S.user.id;
   openModal(`<h3>Email e password · ${esc(u.nome || u.email)}</h3>
-    <div class="fields">
+    <div class="fields stack">
       <div class="field wide"><label for="crEmail">Email di accesso</label><input id="crEmail" type="email" autocomplete="off" autocapitalize="off" value="${esc(u.email)}"></div>
       ${campoPwd('crPwd', 'Nuova password (lascia vuoto per non cambiarla)')}
     </div>

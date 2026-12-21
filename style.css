@@ -670,8 +670,14 @@ html{scrollbar-color:var(--line-2) transparent}
   .usr-head .btn{width:100%}
 }
 
-/* Utenti: campo password con pulsante "Genera" */
-.pwdrow{display:flex;gap:8px;align-items:center}
-.pwdrow input{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.field.wide .pwdrow input{width:auto}
+/* Utenti: finestre "Aggiungi persona" e "Email e password": una colonna, tutto a tutta larghezza */
+.modal .fields.stack{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.modal .fields.stack .field,.modal .fields.stack .field.wide{flex:none;width:100%}
+.modal .fields.stack .field input{width:100%}
+.pwdrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.pwdrow input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
+.pwdrow .btn{height:46px;min-height:46px;padding:0 16px}
+.useg.full{display:flex;width:100%}
+.useg.full button{flex:1}
 .modal .lotcard{display:grid;gap:2px}
+.modal .lotcard .mono{font-size:17px;word-break:break-all}
