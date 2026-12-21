@@ -18,7 +18,8 @@ Il team Flowline non ha un background tecnico. Spiega sempre in italiano semplic
 2. **Inventario** (fatto, in uso dal 22/12/2026): vedi `docs/SPEC-INVENTARIO.md` e `docs/BRIEF-INVENTARIO-SUPABASE.md`.
 
 ## Come lavoriamo
-- Un branch per ogni funzione, poi una pull request verso `main`.
+- **Regola del cliente (21/12/2026): ogni modifica deve essere subito visibile nell'app.** Dopo ogni richiesta si salva e si pubblica in `main` (branch, pull request e unione compresi) senza chiedere conferma, a meno che il team dica esplicitamente "prima facciamo le prove". Il team non guarda le prove: verifica direttamente sull'app.
+- Di solito: un branch per ogni funzione, poi una pull request verso `main`, unita subito.
 - Prima di dire "fatto", prova il percorso completo nel browser, anche su schermo da telefono.
 - Fuori dal repository (preventivi, call, decisioni col cliente) si lavora nel progetto Claude "ALMATECH SRL".
 - Quando cambi un file `.js` o `.css`, aggiorna il numero di versione `?v=…` negli indirizzi in `index.html`: altrimenti il browser può mescolare file vecchi e nuovi e una scheda si apre vuota.

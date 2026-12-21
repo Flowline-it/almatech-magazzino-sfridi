@@ -23,6 +23,9 @@
   const costo = r => r.cc != null ? r.cc : r.cg;
   const valG7 = r => r.cc != null ? r.g7 * r.cc : (r.v || 0);
   const valCont = r => r.st === 'da' ? valG7(r) : (r.cc == null && r.q === r.g7 ? (r.v || 0) : (costo(r) == null ? 0 : r.q * costo(r)));
+  /* "Crea sfrido": valore G7 dei pezzi tagliati, e quota di costo G7 degli sfridi creati (r.sq, calcolata quando si caricano gli sfridi) */
+  const valTag = r => r.mt === 'sfrido' && r.pt ? r.pt * (costo(r) || 0) : 0;
+  const valSfr = r => r.sq || 0;
   const norm = s => String(s || '').toLowerCase().replace(/\s+/g, '');
   const quando = iso => iso ? new Date(iso).toLocaleString('it-IT', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '';
   const quandoLungo = iso => iso ? new Date(iso).toLocaleString('it-IT', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : '';
@@ -33,6 +36,7 @@
   const I = {
     sync: null, unsub: null, ultimoErr: '',
     store: null, userId: null, sess: [], cur: null, rows: [], byN: new Map(), segn: [], view: [], live: null, liveOk: false, sync: null, unsub: null, ultimoErr: '',
+    sfr: new Map(), unsubOp: null,     // sfridi creati dall'inventario, per riga (n) · ascolto delle operazioni "Crea sfrido" in coda
     f: {...FILTRI_BASE}, tot: 0, fatti: 0, raf: 0, ready: false, busy: false, edit: new Set(),
   };
   const root = () => $('p-inv');
@@ -80,12 +84,15 @@
   /* ------------------------------ avvio ------------------------------ */
   function preparaStore() {
     if (!I.store || I.userId !== (S.user && S.user.id)) {
-      fermaLive(); Object.assign(I, {cur: null, rows: [], byN: new Map(), view: []});
+      fermaLive(); Object.assign(I, {cur: null, rows: [], byN: new Map(), view: [], sfr: new Map()});
       I.userId = S.user && S.user.id;
       if (I.unsub) { I.unsub(); I.unsub = null; }
+      if (I.unsubOp) { I.unsubOp(); I.unsubOp = null; }
       I.store = window.InvStore.supabase(S.sb);
       I.store.usaCoda(S.user.id);
-      I.unsub = I.store.ascolta(st => { I.sync = st; mostraSync(); if (st.errore && st.errore !== I.ultimoErr) { I.ultimoErr = st.errore; toast(st.errore); } });
+      I.unsub = I.store.ascolta(st => { I.sync = st; mostraSync(); if (st.errore && st.errore !== I.ultimoErr) { I.ultimoErr = st.errore; if (!/^L'operazione sugli sfridi/.test(st.errore)) toast(st.errore); } });
+      // un'operazione "Crea sfrido" è arrivata al database (o è stata rifiutata): si rileggono righe e sfridi
+      I.unsubOp = I.store.dopoOperazione(x => dopoOperazioneSfridi(x));
     }
   }
   async function apri() {
@@ -167,6 +174,7 @@
     root().innerHTML = '<p class="calc">Carico l\'inventario…</p>';
     try {
       const [rows, segn] = await Promise.all([I.store.righe(id), I.store.segnalazioni(id)]);
+      I.sfrLista = await I.store.sfridi(id).catch(() => []);
       I.sess = await I.store.elenco();
       I.cur = I.sess.find(s => s.id === id); if (!I.cur) throw new Error('Inventario non trovato.');
       I.rows = rows.sort((a, b) => a.n - b.n); I.segn = segn;
@@ -174,6 +182,7 @@
     I.edit.clear(); I.byN = new Map(I.rows.map(r => [r.n, r]));
     // conteggi fatti ma non ancora arrivati al database (telefono senza rete, pagina chiusa): si rimettono sopra
     for (const x of I.store.codaDi(id)) { const r = I.byN.get(x.n); if (r) Object.assign(r, x.patch); } I.rows.forEach(r => { r.k = norm(r.c + r.d + (r.fo || '')); });
+    organizzaSfridi(I.sfrLista || []);
     const salvata = leggiPos();
     I.f = {...FILTRI_BASE, ...(salvata && salvata.f)};
     disegnaDettaglio(); avviaLive(); ripristinaPos(salvata);
@@ -196,13 +205,14 @@
       ${chiuso ? '<div class="notice"><b>Inventario chiuso.</b> Si può consultare e scaricare, ma non modificare.</div>' : ''}
       <div class="inv-prog"><div class="inv-prog-h"><span id="invProgTxt"></span><span class="inv-stats" id="invStats"></span></div><div class="inv-bar"><i id="invBar"></i></div>
         <div class="inv-deps" id="invDeps"></div>
-        <div class="inv-vals" id="invVals"></div></div>
+        <div class="inv-vals" id="invVals"></div>
+        <div class="inv-vals inv-vals2" id="invVals2" hidden></div></div>
       <div class="inv-filters">
         <input class="search" id="invQ" type="search" placeholder="Cerca codice o descrizione…" aria-label="Cerca" value="${esc(I.f.q)}" autocomplete="off">
         <div class="inv-filtbox${I.filtAperti ? ' open' : ''}" id="invFiltBox">
           <select id="invDep" aria-label="Deposito">${opzioni(deps, 'Tutti i depositi', I.f.dep)}</select>
           <select id="invTp" aria-label="Tipo articolo">${opzioni(tipi, 'Tutti i tipi', I.f.tp)}</select>
-          <select id="invSt" aria-label="Stato">${['', 'da', 'ok', 'diff', 'nt'].map(k => `<option value="${k}"${I.f.st === k ? ' selected' : ''}>${k ? STATI[k] : 'Tutti gli stati'}</option>`).join('')}</select>
+          <select id="invSt" aria-label="Stato">${['', 'da', 'ok', 'diff', 'nt'].concat(I.store && I.store.conSfridi ? ['sf'] : []).map(k => `<option value="${k}"${I.f.st === k ? ' selected' : ''}>${k === 'sf' ? 'Trasformati in sfrido' : k ? STATI[k] : 'Tutti gli stati'}</option>`).join('')}</select>
           <div class="chips"><button class="chip" id="invNz" aria-pressed="${I.f.nz}" type="button">Solo giacenza ≠ 0</button>
             <button class="chip" id="invNeg" aria-pressed="${I.f.neg}" type="button">Negativi</button>
             <button class="chip" id="invNc" aria-pressed="${I.f.nc}" type="button">Costo mancante</button></div>
@@ -222,7 +232,7 @@
   function filtra() {
     const f = I.f, q = norm(f.q);
     I.view = I.rows.filter(r => uguale(f.dep, r.dep) && uguale(f.tp, r.tp) && (!f.nz || r.g7 !== 0) && (!f.neg || r.g7 < 0) && (!f.nc || costo(r) == null)
-      && (!f.st || r.st === f.st) && (!q || r.k.includes(q)));
+      && (!f.st || (f.st === 'sf' ? r.mt === 'sfrido' : r.st === f.st)) && (!q || r.k.includes(q)));
     const nf = [f.dep, f.tp, f.st].filter(Boolean).length + [f.nz, f.neg, f.nc].filter(Boolean).length;
     $('invFiltN').textContent = nf || ''; $('invFiltOk').textContent = I.view.length ? `Mostra ${fi(I.view.length)} articoli` : 'Nessun articolo: cambia i filtri';
     const l = $('invList'); l.style.height = I.view.length * H + 'px';
@@ -242,8 +252,11 @@
     // dettaglio per deposito (si tocca per filtrare)
     $('invDeps').innerHTML = totaliDeposito().map(d => { const k = d.dep === '' ? VUOTO : d.dep; return `<button type="button" class="chip" data-dep="${esc(k)}" aria-pressed="${I.f.dep === k}" title="Verificati / totali nel deposito ${esc(d.dep || '(vuoto)')}">${esc(d.dep || '(vuoto)')} <b>${fi(d.fatti)}</b>/${fi(d.n)}</button>`; }).join('');
     // valori: seguono i filtri attivi
-    let vg = 0, vc = 0, nc = 0;
-    for (const r of I.view) { vg += valG7(r); vc += valCont(r); if (costo(r) == null) nc++; }
+    let vg = 0, vc = 0, nc = 0, vt = 0, vs = 0;
+    for (const r of I.view) { vg += valG7(r); vc += valCont(r); if (costo(r) == null) nc++; vt += valTag(r); vs += valSfr(r); }
+    // Crea sfrido: valore G7 dei pezzi tagliati e quota G7 degli sfridi creati (la differenza € qui sopra resta quella di sempre)
+    const v2 = $('invVals2'); v2.hidden = !(I.store && I.store.conSfridi);
+    v2.innerHTML = `<div><small>di cui trasformato in sfridi (€)</small><b>${fe(vt)}</b></div>`;
     $('invVals').innerHTML = `<div><small>Valore G7</small><b>${fe(vg)}</b></div><div><small>Valore contato</small><b>${fe(vc)}</b></div>
       <div><small>Differenza</small><b class="${vc - vg < -0.004 ? 'neg' : ''}">${fd(vc - vg)}</b></div>
       <p class="calc">${I.view.length === I.rows.length ? 'Tutto l\'inventario' : `Solo i ${fi(I.view.length)} articoli filtrati`}. Gli articoli non ancora verificati valgono come in G7.${nc ? ` ${fi(nc)} senza costo valgono 0.` : ''}</p>`;
@@ -252,8 +265,8 @@
   function totaliDeposito() {
     const m = new Map();
     for (const r of I.rows) {
-      let d = m.get(r.dep); if (!d) m.set(r.dep, d = {dep: r.dep, n: 0, fatti: 0, vg: 0, vc: 0});
-      d.n++; if (r.st !== 'da') d.fatti++; d.vg += valG7(r); d.vc += valCont(r);
+      let d = m.get(r.dep); if (!d) m.set(r.dep, d = {dep: r.dep, n: 0, fatti: 0, vg: 0, vc: 0, vt: 0, vs: 0});
+      d.n++; if (r.st !== 'da') d.fatti++; d.vg += valG7(r); d.vc += valCont(r); d.vt += valTag(r); d.vs += valSfr(r);
     }
     return [...m.values()].sort((a, b) => a.dep.localeCompare(b.dep, 'it', {numeric: true}));
   }
@@ -276,9 +289,14 @@
       : `Costo ${fe(costo(r))}${r.cc != null ? ' <span class="tag warn">costo corretto</span>' : ''} · Valore ${fe(valG7(r))}`;
     const acq = [r.da ? 'ultimo acq. ' + dataIt(r.da) : '', r.fo].filter(Boolean).join(' · ');
     const fatto = r.st !== 'da', modifica = I.edit.has(r.n) && !chiuso;
+    const trasf = r.mt === 'sfrido', sfOk = sfAbilitato();
     let cont = '', link = '', azioni;
     if (fatto) cont = `<div class="inv-cnt">Contato da ${esc(r.by)} · ${esc(quando(r.at))}</div>`;
-    if (fatto && !modifica) {
+    if (trasf) {
+      // trasformata in sfrido: etichetta, pezzi interi rimasti e codici degli sfridi creati, con Modifica e Annulla
+      const l = sfLista(r), cod = l.map(x => x.cod || 'nuovo').join(', ');
+      azioni = `<div class="inv-done sf"><div class="inv-done-t">✂ Trasformata in sfrido (${l.length})<span>${fq(r.q)} ${esc(r.um)} interi · ${l.length ? esc(cod) : 'scartato'}</span></div>${sfOk ? '<button class="inv-edit" data-act="sfmod" type="button">Modifica</button><button class="inv-edit" data-act="sfann" type="button">Annulla</button>' : ''}</div>`;
+    } else if (fatto && !modifica) {
       // riga "chiusa": un solo grande riquadro col risultato, niente pulsanti da toccare per sbaglio
       const dif = r.q - r.g7;
       const testo = r.st === 'ok' ? `✓ OK <span>${fq(r.q)} ${esc(r.um)}</span>`
@@ -287,13 +305,15 @@
       azioni = `<div class="inv-done ${r.st}"><div class="inv-done-t">${testo}</div>${chiuso ? '' : '<button class="inv-edit" data-act="edit" type="button">Modifica</button>'}</div>`;
     } else {
       if (modifica) link = '<span><button class="linkbtn" data-act="keep" type="button">Lascia com\'è</button> · <button class="linkbtn" data-act="undo" type="button">Rimetti da verificare</button></span>';
-      azioni = `<div class="inv-btns">
-        <button class="inv-b ok" data-act="ok" aria-pressed="${r.st === 'ok'}"${d || (r.g7 < 0 ? ' disabled title="Giacenza negativa: scegli Non trovato o inserisci la quantità"' : '')} type="button">OK</button>
+      const sfPuls = sfOk && !chiuso && (!fatto || modifica);
+      azioni = `<div class="inv-btns${sfPuls ? ' con-sf' : ''}">
+        <button class="inv-b ok" data-act="ok" aria-label="OK, come in G7" aria-pressed="${r.st === 'ok'}"${d || (r.g7 < 0 ? ' disabled title="Giacenza negativa: scegli Non trovato o inserisci la quantità"' : '')} type="button">✓</button>
         <button class="inv-b diff" data-act="diff" aria-pressed="${r.st === 'diff'}"${d} type="button">Diverso</button>
-        <button class="inv-b nt" data-act="nt" aria-pressed="${r.st === 'nt'}"${d} type="button">Non trovato</button></div>`;
+        <button class="inv-b nt" data-act="nt" aria-label="Non trovato" aria-pressed="${r.st === 'nt'}"${d} type="button">✕</button>
+        ${sfPuls ? `<button class="inv-b sf${InvSfrido.inEvidenza(r) ? ' ev' : ''}" data-act="sfrido" type="button">✂ Sfrido</button>` : ''}</div>`;
     }
-    return `<article class="inv-row st-${r.st}${modifica ? ' editing' : ''}${r.g7 < 0 ? ' negativa' : ''}" style="top:${i * H}px;height:${H - 8}px" data-n="${r.n}" role="listitem">
-      <div class="inv-r1"><b class="inv-code" title="${esc(r.c)}">${esc(r.c.trim())}</b><span class="tag ${r.st === 'ok' ? 'ok' : r.st === 'da' ? 'acc' : r.st === 'diff' ? 'warn' : 'bad'}">${modifica ? 'In modifica' : STATI[r.st]}</span></div>
+    return `<article class="inv-row st-${trasf ? 'sf' : r.st}${modifica ? ' editing' : ''}${r.g7 < 0 ? ' negativa' : ''}" style="top:${i * H}px;height:${H - 8}px" data-n="${r.n}" role="listitem">
+      <div class="inv-r1"><b class="inv-code" title="${esc(r.c)}">${esc(r.c.trim())}</b><span class="tag ${trasf ? 'acc' : r.st === 'ok' ? 'ok' : r.st === 'da' ? 'acc' : r.st === 'diff' ? 'warn' : 'bad'}">${modifica ? 'In modifica' : trasf ? 'Sfrido' : STATI[r.st]}</span></div>
       <div class="inv-desc">${esc(r.d)}</div>
       <div class="inv-g7">G7: <b class="${r.g7 < 0 ? 'neg' : ''}">${fq(r.g7)} ${esc(r.um)}</b>${neg ? ' <span class="tag bad">negativa</span>' : ''}</div>
       <div class="inv-val" title="${esc(acq)}">${val}${S.resp && I.cur.stato !== 'chiuso' ? ' <button class="linkbtn" data-act="costo" type="button">Cambia costo</button>' : ''}</div>${cont}
@@ -459,6 +479,215 @@
     };
   }
 
+  /* ------------------------------ Crea sfrido (semilavorati tagliati) ------------------------------ */
+  /* Un pezzo intero sta in G7, un pezzo tagliato sta nel modulo sfridi. Qui si dice quanti pezzi interi restano e quali sfridi
+     sono nati: la riga si conta in automatico e gli sfridi entrano nel magazzino sfridi (funzione nel database, migrazione 009).
+     Passa dalla coda del telefono come un conteggio: senza rete resta in attesa e parte da solo. */
+  const sfAbilitato = () => !!(I.store && I.store.conSfridi) && !!I.cur && I.cur.stato !== 'chiuso';
+  const sfLista = r => I.sfr.get(r.n) || [];
+  const fv = x => x == null ? '' : String(Math.round(x * 1000) / 1000).replace('.', ',');
+  const matsSfr = () => (S.mats || []).map(m => ({g: m.g, d: m.d}));
+  const FORME = [['LASTRA', 'Lastra'], ['TONDO', 'Tondo'], ['TUBO', 'Tubo']];
+  const nSfridi = n => n === 1 ? '1 sfrido' : `${fi(n)} sfridi`;
+  const misuraSfr = s => (typeof misura === 'function') ? misura({f: s.f, sp: s.sp, la: s.la, de: s.de, di: s.di, lu: s.lu}) : '';
+
+  /* sfridi dal database → per riga; poi si sovrappone quello che è ancora in coda (telefono senza rete) */
+  function organizzaSfridi(lista) {
+    const perRid = new Map();
+    lista.forEach(x => { if (!perRid.has(x.rid)) perRid.set(x.rid, []); perRid.get(x.rid).push(x); });
+    I.sfr = new Map();
+    for (const r of I.rows) { const l = r.rid != null && perRid.get(r.rid); if (l && l.length) I.sfr.set(r.n, l); }
+    for (const x of I.store.codaDi(I.cur.id)) {
+      const r = I.byN.get(x.n); if (!r) continue;
+      if (x.op === 'sfridi') I.sfr.set(x.n, x.sfridi.map(d => {
+        const mo = d.misura_origine || {};
+        return {cod: '', prov: true, f: d.forma, g: d.grado, nome: d.descrizione, sp: d.spessore, la: d.larghezza, de: d.diam_est, di: d.diam_int, lu: d.lunghezza, pz: d.pezzi, ub: d.ubicazione,
+          q: InvSfrido.quota(costo(r), d.forma, {la: mo.larghezza, lu: mo.lunghezza}, {la: d.larghezza, lu: d.lunghezza}, d.pezzi)};
+      }));
+      else if (x.op === 'annulla') I.sfr.delete(x.n);
+    }
+    I.rows.forEach(r => { r.sq = (I.sfr.get(r.n) || []).reduce((t, x) => t + (x.q || 0), 0); });
+  }
+  async function ricaricaSfridi() {
+    if (!I.cur) return; const id = I.cur.id;
+    try { const l = await I.store.sfridi(id); if (!I.cur || I.cur.id !== id) return; I.sfrLista = l; organizzaSfridi(l); aggiornaProgresso(); disegna(); } catch (e) { /* alla prossima */ }
+  }
+  let tsf = 0;
+  const ricaricaSfridiPoi = () => { clearTimeout(tsf); tsf = setTimeout(ricaricaSfridi, 600); };
+  function testoErroreSfridi(m) {
+    if (/Could not find the function|crea_sfridi_da_inventario|annulla_sfridi_da_inventario|motivo_differenza|schema cache/i.test(m)) return 'Manca l\'aggiornamento 009 del database (Crea sfrido): va eseguito una volta nel SQL Editor di Supabase, vedi README.';
+    return m;
+  }
+  /* un'operazione "Crea sfrido" è arrivata al database, oppure è stata rifiutata (es. uno sfrido è già stato prelevato) */
+  async function dopoOperazioneSfridi(x) {
+    if (!I.cur || I.cur.id !== x.id) return;
+    if (x.errore) await ricaricaDalDatabase();       // rimette la riga com'è davvero nel database (e ricarica gli sfridi)
+    else await ricaricaSfridi();
+    if (x.errore) {
+      const r = I.byN.get(x.n);
+      openModal(`<h3>Operazione non riuscita</h3><p style="margin:0">${r ? `<b>${esc(r.c.trim())}</b><br>` : ''}${esc(testoErroreSfridi(x.errore))}</p>
+        <p class="calc" style="margin:0">La riga è tornata com'era nel database: non è stato cambiato niente.</p>
+        <div class="actions"><button class="btn primary" data-close type="button">Ho capito</button></div>`);
+    }
+  }
+
+  function sfridoModal(r) {
+    if (!sfAbilitato()) { toast(I.store && !I.store.conSfridi ? testoErroreSfridi('motivo_differenza') : 'Inventario chiuso: non si può più modificare.'); return; }
+    const esistenti = sfLista(r), modifica = r.mt === 'sfrido', max = InvSfrido.pezziMax(r.g7), mats = matsSfr();
+    const P = {interi: modifica && r.q != null ? r.q : InvSfrido.pezziDefault(r.g7), items: [], k: 0};
+    const origineDi = it => { const L = InvSfrido.leggi(r.d, mats, it.forma); return {la: L.la, lu: L.lu}; };
+    const nuovo = () => { const b = InvSfrido.bozza(r.d, mats, r.ub); b.k = ++P.k; return b; };
+    const daEsistente = x => ({forma: x.f, formaLetta: true, grado: x.g, nome: x.nome, sp: x.sp, la: x.la, de: x.de, di: x.di, lu: x.lu, pz: x.pz, ub: x.ub, k: ++P.k});
+    P.items = modifica && esistenti.length ? esistenti.map(daEsistente) : modifica ? [] : [nuovo()];
+    const tagliati = () => Math.max(r.g7, 0) - P.interi;
+    const costoR = costo(r);
+
+    const campo = (it, k, lab, cambia) => {
+      const o = origineDi(it)[k], ph = cambia ? (o != null ? `era ${fv(o)}` : 'scrivi la misura') : '';
+      return `<div class="field${cambia ? ' sf-cambia' : ''}"><label for="sf${it.k}_${k}">${lab}</label><input id="sf${it.k}_${k}" data-sf="${k}" inputmode="decimal" autocomplete="off" value="${esc(fv(it[k]))}" placeholder="${esc(ph)}"></div>`;
+    };
+    const misureHtml = it => {
+      if (it.forma === 'LASTRA') return `<div class="sf-grp"><span class="sf-tit">Nuove misure (mm)</span><div class="fields">${campo(it, 'la', 'Larghezza', true)}${campo(it, 'lu', 'Lunghezza', true)}</div></div>
+        <div class="sf-grp fisso"><span class="sf-tit">Resta uguale</span><div class="fields">${campo(it, 'sp', 'Spessore (mm)', false)}</div></div>`;
+      if (it.forma === 'TONDO') return `<div class="sf-grp"><span class="sf-tit">Nuova misura (mm)</span><div class="fields">${campo(it, 'lu', 'Lunghezza', true)}</div></div>
+        <div class="sf-grp fisso"><span class="sf-tit">Resta uguale</span><div class="fields">${campo(it, 'de', 'Diametro Ø (mm)', false)}</div></div>`;
+      return `<div class="sf-grp"><span class="sf-tit">Nuova misura (mm)</span><div class="fields">${campo(it, 'lu', 'Lunghezza', true)}</div></div>
+        <div class="sf-grp fisso"><span class="sf-tit">Restano uguali</span><div class="fields">${campo(it, 'de', 'Ø esterno (mm)', false)}${campo(it, 'di', 'Ø interno (mm)', false)}</div></div>`;
+    };
+    const cardHtml = (it, i) => `<section class="sf-card" data-k="${it.k}">
+      <div class="sf-card-h"><b>Sfrido ${i + 1}</b><button class="linkbtn" data-sfa="del" type="button">Rimuovi</button></div>
+      <div class="calc sf-orig" title="Descrizione in G7">G7: ${esc(r.d)}</div>
+      ${it.formaLetta || it.grado ? '' : '<div class="calc sf-nota">Non riesco a leggere le misure dalla descrizione: scrivile tu.</div>'}
+      <div class="fields">
+        <div class="field"><label for="sf${it.k}_forma">Tipo</label><select id="sf${it.k}_forma" data-sf="forma">${FORME.map(([v, l]) => `<option value="${v}"${it.forma === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="field"><label for="sf${it.k}_grado">Materiale</label><select id="sf${it.k}_grado" data-sf="grado"><option value="">Scegli…</option>${(S.mats || []).map(m => `<option value="${esc(m.g)}"${it.grado === m.g ? ' selected' : ''}>${esc(m.g)}</option>`).join('')}</select></div>
+      </div>
+      ${misureHtml(it)}
+      <div class="fields">
+        <div class="field wide"><label for="sf${it.k}_nome">Nome</label><input id="sf${it.k}_nome" data-sf="nome" autocomplete="off" value="${esc(it.nome)}"></div>
+        <div class="field"><label for="sf${it.k}_pz">Quantità</label><input id="sf${it.k}_pz" data-sf="pz" inputmode="numeric" autocomplete="off" size="4" value="${esc(String(it.pz))}"></div>
+        <div class="field"><label for="sf${it.k}_ub">Ubicazione</label><input id="sf${it.k}_ub" data-sf="ub" autocomplete="off" value="${esc(it.ub)}"></div>
+      </div>
+      <div class="calc sf-quota" data-quota="${it.k}"></div>
+    </section>`;
+    const corpo = () => `<h3>Crea sfrido</h3>
+      <div class="lotcard"><b>${esc(r.c.trim())}</b><span class="calc">${esc(r.d)}</span><span class="calc">In G7: <b>${fq(r.g7)} ${esc(r.um)}</b>${r.dep ? ' · deposito ' + esc(r.dep) : ''}</span></div>
+      <p class="calc" style="margin:0">Il pezzo intero non c'è più perché è stato tagliato. Dimmi quanti pezzi interi restano e quali sfridi sono nati: lo sfrido va nel magazzino sfridi, la riga si conta da sola.</p>
+      <div class="sf-interi"><label for="sfI">Pezzi interi rimasti</label>
+        <div class="sf-step"><button type="button" data-sfa="meno" aria-label="Uno in meno">−</button><input id="sfI" inputmode="numeric" autocomplete="off" value="${P.interi}"><button type="button" data-sfa="piu" aria-label="Uno in più">+</button></div>
+        <small class="calc">Al massimo ${fi(max)} (esistenza in G7). Quelli che mancano sono i pezzi tagliati.</small></div>
+      <h4 style="margin:2px 0 0">Sfridi ricavati</h4>
+      <div id="sfCards"></div>
+      <button class="btn" type="button" data-sfa="aggiungi" id="sfAdd">+ Aggiungi sfrido</button>
+      <div class="sf-riep" id="sfRiep" aria-live="polite"></div>
+      <div class="err" id="sfErr" role="alert"></div>
+      <div class="actions"><button class="btn ghost" data-close type="button">Annulla</button><button class="btn primary" id="sfOk" type="button">${modifica ? 'Salva le modifiche' : 'Conferma'}</button></div>`;
+
+    /* ---- controlli ---- */
+    const num = x => parseNum(x);
+    const errori = () => {
+      const e = [], tag = tagliati();
+      if (!Number.isInteger(P.interi) || P.interi < 0) e.push('I pezzi interi rimasti devono essere un numero intero, zero o più.');
+      else if (P.interi > max) e.push(`I pezzi interi rimasti non possono essere più dell'esistenza in G7 (${fi(max)}).`);
+      else if (!P.items.length && tag === 0) e.push(r.g7 > 0 ? 'Così non è stato tagliato niente: se è tutto a posto premi OK sulla riga.' : 'Aggiungi almeno uno sfrido.');
+      else if (P.items.length && r.g7 > 0 && tag < 1) e.push(`Per creare uno sfrido almeno un pezzo deve essere stato tagliato: i pezzi interi rimasti devono essere meno di ${fq(r.g7)}.`);
+      P.items.forEach((it, i) => {
+        const n = `Sfrido ${i + 1}`, ok = x => x != null && x > 0;
+        if (!it.grado) e.push(`${n}: scegli il materiale.`);
+        if (it.forma === 'LASTRA' ? !(ok(it.sp) && ok(it.la) && ok(it.lu)) : it.forma === 'TONDO' ? !(ok(it.de) && ok(it.lu)) : !(ok(it.de) && ok(it.di) && ok(it.lu))) e.push(`${n}: completa tutte le misure.`);
+        else if (it.forma === 'TUBO' && it.di >= it.de) e.push(`${n}: il Ø interno deve essere minore dell'esterno.`);
+        if (!Number.isInteger(it.pz) || it.pz < 1) e.push(`${n}: la quantità deve essere un numero intero, 1 o più.`);
+      });
+      return e;
+    };
+    const quotaDi = it => InvSfrido.quota(costoR, it.forma, origineDi(it), {la: it.la, lu: it.lu}, it.pz);
+    const aggiorna = () => {
+      const n = P.items.length, p = P.interi, tag = tagliati();
+      $('sfRiep').innerHTML = `<b>In G7: da ${fq(r.g7)} a ${Number.isInteger(p) && p >= 0 ? fi(p) : '?'} ${p === 1 ? 'pezzo' : 'pezzi'}.</b> ${n ? `Creat${n === 1 ? 'o' : 'i'} ${nSfridi(n)}.` : 'Nessuno sfrido: il pezzo è stato usato o scartato.'}
+        ${Number.isFinite(tag) && tag > 0 && costoR != null ? `<br><small class="calc">Pezzi tagliati: ${fi(tag)} · valore G7 ${fe(tag * costoR)}</small>` : ''}`;
+      P.items.forEach(it => {
+        const el = modal.querySelector(`[data-quota="${it.k}"]`); if (!el) return;
+        const o = origineDi(it), q = quotaDi(it);
+        const grande = it.forma === 'LASTRA' ? (it.la * it.lu >= (o.la || Infinity) * (o.lu || Infinity)) : (it.lu >= (o.lu || Infinity));
+        el.innerHTML = (grande ? '<span class="sf-avviso">Lo sfrido risulta grande quanto l\'articolo o di più: controlla le misure.</span> ' : '')
+          + (q != null ? `Quota del costo G7: <b>${fe(q)}</b>` : costoR == null ? 'Quota del costo G7: articolo senza costo.' : o.lu == null ? 'Quota del costo G7 non calcolabile: non riesco a leggere le misure dell\'articolo.' : '');
+      });
+    };
+    const disegnaCards = () => { $('sfCards').innerHTML = P.items.map(cardHtml).join(''); aggiorna(); };
+    openModal(corpo()); disegnaCards();
+
+    /* ---- eventi (i campi si leggono man mano, così non si perde quello che si scrive) ---- */
+    const item = el => P.items.find(x => String(x.k) === el.closest('.sf-card').dataset.k);
+    const NUMERICI = new Set(['sp', 'la', 'lu', 'de', 'di']);
+    modal.addEventListener('input', e => {
+      const t = e.target;
+      if (t.id === 'sfI') { P.interi = t.value.trim() === '' ? NaN : Number(t.value.replace(',', '.')); $('sfErr').textContent = ''; return aggiorna(); }
+      const k = t.dataset.sf; if (!k || k === 'forma' || k === 'grado') return;
+      const it = item(t); if (!it) return;
+      it[k] = NUMERICI.has(k) ? num(t.value) : k === 'pz' ? (t.value.trim() === '' ? NaN : Number(t.value)) : t.value;
+      $('sfErr').textContent = ''; aggiorna();
+    }, {signal: modalAC.signal});
+    modal.addEventListener('change', e => {
+      const t = e.target, k = t.dataset.sf; if (!k) return;
+      const it = item(t); if (!it) return;
+      if (k === 'grado') { it.grado = t.value; return aggiorna(); }
+      if (k === 'forma') {      // cambia il tipo: si rileggono le misure della descrizione come per quel tipo
+        const b = InvSfrido.bozza(r.d, mats, it.ub, t.value);
+        Object.assign(it, {forma: t.value, sp: b.sp, la: b.la, lu: b.lu, de: b.de, di: b.di, formaLetta: true});
+        disegnaCards();
+      }
+    }, {signal: modalAC.signal});
+    modal.addEventListener('click', e => {
+      const a = e.target.closest('[data-sfa]'); if (!a) return;
+      const v = a.dataset.sfa;
+      if (v === 'meno' || v === 'piu') { const p = Number.isFinite(P.interi) ? P.interi : 0; P.interi = Math.max(0, Math.min(max, p + (v === 'piu' ? 1 : -1))); $('sfI').value = P.interi; $('sfErr').textContent = ''; aggiorna(); }
+      else if (v === 'aggiungi') { P.items.push(nuovo()); disegnaCards(); const c = modal.querySelectorAll('.sf-card'); c[c.length - 1].scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
+      else if (v === 'del') { const it = item(a); P.items = P.items.filter(x => x !== it); disegnaCards(); }
+    }, {signal: modalAC.signal});
+
+    $('sfOk').onclick = async () => {
+      const e = errori();
+      if (e.length) { $('sfErr').innerHTML = e.map(x => esc(x)).join('<br>'); $('sfErr').scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
+      const payload = P.items.map(it => {
+        const o = origineDi(it);
+        return {forma: it.forma, grado: it.grado, descrizione: (it.nome || '').trim() || it.grado,
+          spessore: it.forma === 'LASTRA' ? it.sp : null, larghezza: it.forma === 'LASTRA' ? it.la : null,
+          diam_est: it.forma === 'LASTRA' ? null : it.de, diam_int: it.forma === 'TUBO' ? it.di : null, lunghezza: it.lu, pezzi: it.pz, ubicazione: (it.ub || '').trim(),
+          misura_origine: it.forma === 'LASTRA' ? {larghezza: o.la, lunghezza: o.lu} : {lunghezza: o.lu}};
+      });
+      const interi = P.interi, tag = tagliati();
+      const patch = {st: interi === r.g7 ? 'ok' : interi === 0 ? 'nt' : 'diff', q: interi, by: chi(), at: new Date().toISOString(), mt: 'sfrido', pt: tag};
+      const prima = {st: r.st, q: r.q, by: r.by, at: r.at, mt: r.mt, pt: r.pt};
+      $('sfOk').disabled = true;
+      try {
+        Object.assign(r, patch); I.edit.delete(r.n);
+        await I.store.creaSfridi(I.cur.id, r.n, r.rid, r.c.trim(), interi, payload, patch);
+        organizzaSfridi(I.sfrLista || []);      // mostra subito l'effetto atteso (anche senza rete)
+        aggiornaProgresso(); if (I.f.st && I.f.st !== 'da') filtraMantenendoPosizione(); else disegna();
+        closeModal(); toast(`Trasformata in sfrido (${P.items.length})`);
+      } catch (er) { Object.assign(r, prima); $('sfOk').disabled = false; $('sfErr').textContent = errMsg(er); aggiornaProgresso(); disegna(); }
+    };
+  }
+
+  function annullaSfridiModal(r) {
+    if (!sfAbilitato()) return;
+    const l = sfLista(r);
+    openModal(`<h3>Annullare gli sfridi?</h3>
+      <p style="margin:0"><b>${esc(r.c.trim())}</b><br>${l.length ? `Elimino ${nSfridi(l.length)} (${l.map(x => esc(x.cod || 'nuovo')).join(', ')}) dal magazzino sfridi e la riga torna <b>da verificare</b>.` : 'La riga torna <b>da verificare</b>.'}</p>
+      <p class="calc" style="margin:0">Se uno sfrido è già stato prelevato o modificato nel modulo sfridi, l'annullamento viene rifiutato.</p>
+      <div class="actions"><button class="btn ghost" data-close type="button">Indietro</button><button class="btn danger" id="saOk" type="button">Annulla gli sfridi</button></div>`);
+    $('saOk').onclick = async () => {
+      const patch = {st: 'da', q: null, by: '', at: '', mt: '', pt: null};
+      const prima = {st: r.st, q: r.q, by: r.by, at: r.at, mt: r.mt, pt: r.pt};
+      try {
+        Object.assign(r, patch);
+        await I.store.annullaSfridi(I.cur.id, r.n, r.rid, r.c.trim(), patch);
+        organizzaSfridi(I.sfrLista || []); aggiornaProgresso(); if (I.f.st && I.f.st !== 'da') filtraMantenendoPosizione(); else disegna();
+        closeModal(); toast('Sfridi annullati: la riga è di nuovo da verificare');
+      } catch (er) { Object.assign(r, prima); aggiornaProgresso(); disegna(); toast(errMsg(er)); }
+    };
+  }
+
   /* ------------------------------ riepilogo, chiusura, export ------------------------------ */
   const cambia = r => (r.st === 'diff' || r.st === 'nt') && r.q !== r.g7;
   function conteggi() {
@@ -468,26 +697,31 @@
   }
   function riepilogoModal() {
     const c = conteggi(), chiuso = I.cur.stato === 'chiuso', resp = S.resp, dif = c.cambiano;
-    const righe = dif.slice(0, 200).map(r => `<tr><td>${esc(r.dep || '—')}</td><td>${esc(r.c.trim())}</td><td>${esc(r.d)}</td><td class="r">${fq(r.g7)}</td><td class="r">${fq(r.q)}</td><td class="r"><b>${r.q - r.g7 > 0 ? '+' : ''}${fq(r.q - r.g7)}</b></td><td>${esc(r.um)}</td><td class="r">${fd(valCont(r) - valG7(r))}</td></tr>`).join('');
-    const pd = totaliDeposito(), tt = pd.reduce((t, d) => ({n: t.n + d.n, fatti: t.fatti + d.fatti, vg: t.vg + d.vg, vc: t.vc + d.vc}), {n: 0, fatti: 0, vg: 0, vc: 0});
-    const tabDep = `<div class="diffbox"><table class="diff"><thead><tr><th>Deposito</th><th class="r">Valore G7</th><th class="r">Valore contato</th><th class="r">Differenza</th><th class="r">Verificati</th></tr></thead><tbody>${pd.map(d => `<tr><td>${esc(d.dep || '(vuoto)')}</td><td class="r">${fe(d.vg)}</td><td class="r">${fe(d.vc)}</td><td class="r">${fd(d.vc - d.vg)}</td><td class="r">${fi(d.fatti)} / ${fi(d.n)}</td></tr>`).join('')}
-      <tr><td><b>Totale</b></td><td class="r"><b>${fe(tt.vg)}</b></td><td class="r"><b>${fe(tt.vc)}</b></td><td class="r"><b>${fd(tt.vc - tt.vg)}</b></td><td class="r"><b>${fi(tt.fatti)} / ${fi(tt.n)}</b></td></tr></tbody></table></div>`;
+    const sf = !!(I.store && I.store.conSfridi);
+    const righe = dif.slice(0, 200).map(r => `<tr><td>${esc(r.dep || '—')}</td><td>${esc(r.c.trim())}</td><td>${esc(r.d)}</td><td class="r">${fq(r.g7)}</td><td class="r">${fq(r.q)}</td><td class="r"><b>${r.q - r.g7 > 0 ? '+' : ''}${fq(r.q - r.g7)}</b></td><td>${esc(r.um)}</td><td class="r">${fd(valCont(r) - valG7(r))}</td>${sf ? `<td>${motivoTxt(r)}</td><td>${esc(sfCodici(r))}</td>` : ''}</tr>`).join('');
+    const pd = totaliDeposito(), tt = pd.reduce((t, d) => ({n: t.n + d.n, fatti: t.fatti + d.fatti, vg: t.vg + d.vg, vc: t.vc + d.vc, vt: t.vt + d.vt, vs: t.vs + d.vs}), {n: 0, fatti: 0, vg: 0, vc: 0, vt: 0, vs: 0});
+    const tabDep = `<div class="diffbox"><table class="diff"><thead><tr><th>Deposito</th><th class="r">Valore G7</th><th class="r">Valore contato</th><th class="r">Differenza</th>${sf ? '<th class="r">di cui trasformato in sfridi (€)</th>' : ''}<th class="r">Verificati</th></tr></thead><tbody>${pd.map(d => `<tr><td>${esc(d.dep || '(vuoto)')}</td><td class="r">${fe(d.vg)}</td><td class="r">${fe(d.vc)}</td><td class="r">${fd(d.vc - d.vg)}</td>${sf ? `<td class="r">${fe(d.vt)}</td>` : ''}<td class="r">${fi(d.fatti)} / ${fi(d.n)}</td></tr>`).join('')}
+      <tr><td><b>Totale</b></td><td class="r"><b>${fe(tt.vg)}</b></td><td class="r"><b>${fe(tt.vc)}</b></td><td class="r"><b>${fd(tt.vc - tt.vg)}</b></td>${sf ? `<td class="r"><b>${fe(tt.vt)}</b></td>` : ''}<td class="r"><b>${fi(tt.fatti)} / ${fi(tt.n)}</b></td></tr></tbody></table></div>`;
+    const nSf = [...I.sfr.values()].reduce((t, l) => t + l.length, 0), nTrasf = I.rows.filter(x => x.mt === 'sfrido').length;
     openModal(`<h3>${chiuso ? 'Riepilogo inventario' : 'Riepilogo e chiusura'}</h3>
       <div class="inv-sum">
         <div><b>${fi(c.ok)}</b><small>OK</small></div><div><b>${fi(dif.length)}</b><small>con giacenza da correggere</small></div>
         <div><b>${fi(c.nt - dif.filter(r => r.st === 'nt').length)}</b><small>non trovati già a 0 in G7</small></div><div><b>${fi(c.da)}</b><small>non verificati (restano come in G7)</small></div>
-        <div><b>${fi(I.segn.length)}</b><small>segnalazioni (non vanno in G7)</small></div></div>
+        <div><b>${fi(I.segn.length)}</b><small>segnalazioni (non vanno in G7)</small></div>
+        ${sf ? `<div><b>${fi(nTrasf)}</b><small>trasformati in sfrido (${fi(nSf)} ${nSf === 1 ? 'sfrido creato' : 'sfridi creati'})</small></div>` : ''}</div>
       <h4 style="margin:4px 0 0">Totali per deposito</h4>${tabDep}
-      ${dif.length ? `<h4 style="margin:4px 0 0">Differenze</h4><div class="diffbox"><table class="diff"><thead><tr><th>Dep.</th><th>Codice</th><th>Descrizione</th><th class="r">G7</th><th class="r">Contato</th><th class="r">Diff.</th><th>UM</th><th class="r">Diff. €</th></tr></thead><tbody>${righe}</tbody></table></div>
+      ${dif.length ? `<h4 style="margin:4px 0 0">Differenze</h4><div class="diffbox"><table class="diff"><thead><tr><th>Dep.</th><th>Codice</th><th>Descrizione</th><th class="r">G7</th><th class="r">Contato</th><th class="r">Diff.</th><th>UM</th><th class="r">Diff. €</th>${sf ? '<th>Motivo</th><th>Sfridi creati</th>' : ''}</tr></thead><tbody>${righe}</tbody></table></div>
         ${dif.length > 200 ? `<p class="calc" style="margin:0">Mostro le prime 200 su ${fi(dif.length)}: l'elenco completo è nel foglio Excel delle differenze.</p>` : ''}` : '<p class="calc" style="margin:0">Nessuna differenza rispetto a G7.</p>'}
       <div class="actions" style="flex-wrap:wrap">
         <button class="btn" id="rxDif" type="button">Scarica differenze (Excel)</button>
+        ${nSf ? '<button class="btn" id="rxSfr" type="button">Scarica sfridi creati (Excel)</button>' : ''}
         ${resp ? '<button class="btn" id="rxCopia" type="button">Scarica copia di sicurezza</button>' : ''}
         ${resp ? `<button class="btn" id="rxG7" type="button">Scarica file per G7${chiuso ? '' : ' (provvisorio)'}</button>` : ''}
         ${resp && !chiuso ? '<button class="btn primary" id="rxChiudi" type="button">Chiudi inventario…</button>' : ''}
         <button class="btn ghost" data-close type="button">Chiudi finestra</button></div>
       ${resp && !chiuso ? '<p class="calc" style="margin:0">Il file per G7 parte dal file originale e cambia solo la colonna Esistenza degli articoli con una giacenza diversa. Prima della chiusura è “provvisorio”: non reimportarlo in G7 finché l\'inventario è aperto. Il piano gratuito di Supabase non fa copie di sicurezza da solo: alla chiusura se ne salva una nell\'archivio, e con “Scarica copia di sicurezza” ne hai una sul tuo computer quando vuoi.</p>' : ''}`);
     $('rxDif').onclick = esportaDifferenze;
+    if ($('rxSfr')) $('rxSfr').onclick = esportaSfridi;
     if ($('rxG7')) $('rxG7').onclick = esportaG7;
     if ($('rxCopia')) $('rxCopia').onclick = scaricaCopia;
     if ($('rxChiudi')) $('rxChiudi').onclick = () => chiudiModal(c);
@@ -496,7 +730,7 @@
     openModal(`<h3>Chiudere l'inventario?</h3>
       <p style="margin:0">Dopo la chiusura <b>nessuno potrà più cambiare i conteggi</b>. Si potrà solo consultare e scaricare i file.</p>
       <ul style="margin:0;padding-left:18px"><li>${fi(c.cambiano.length)} articoli avranno la giacenza corretta nel file per G7.</li>
-        <li>${fi(c.da)} articoli non verificati restano come in G7.</li>${I.segn.length ? `<li>${fi(I.segn.length)} segnalazioni restano fuori dal file.</li>` : ''}</ul>
+        <li>${fi(c.da)} articoli non verificati restano come in G7.</li>${I.rows.some(x => x.mt === 'sfrido') ? `<li>${fi(I.rows.filter(x => x.mt === 'sfrido').length)} articoli trasformati in sfridi: nel file per G7 vanno i soli pezzi interi rimasti.</li>` : ''}${I.segn.length ? `<li>${fi(I.segn.length)} segnalazioni restano fuori dal file.</li>` : ''}</ul>
       <div class="actions"><button class="btn ghost" data-close type="button">Torna indietro</button><button class="btn primary" id="cfChiudi" type="button">Chiudi inventario</button></div>`);
     $('cfChiudi').onclick = async () => {
       $('cfChiudi').disabled = true;
@@ -511,11 +745,27 @@
   const stem = () => I.cur.nome_file.replace(/\.xlsx$/i, '');
   const dataOggi = () => new Date().toISOString().slice(0, 10);
   const e2 = n => Math.round(n * 100) / 100;
+  const motivoTxt = r => r.mt === 'sfrido' ? 'Trasformato in sfrido' : 'Conteggio';
+  const sfCodici = r => sfLista(r).map(x => x.cod || '(in attesa)').join(', ');
   function foglioTotali(wb) {
-    const pd = totaliDeposito(), tt = pd.reduce((t, d) => ({n: t.n + d.n, fatti: t.fatti + d.fatti, vg: t.vg + d.vg, vc: t.vc + d.vc}), {n: 0, fatti: 0, vg: 0, vc: 0});
-    XLSX.utils.book_append_sheet(wb, sheet([['Deposito', 'Valore G7', 'Valore contato', 'Differenza €', 'Articoli verificati', 'Articoli totali']]
-      .concat(pd.map(d => [d.dep || '(vuoto)', e2(d.vg), e2(d.vc), e2(d.vc - d.vg), d.fatti, d.n]))
-      .concat([['TOTALE', e2(tt.vg), e2(tt.vc), e2(tt.vc - tt.vg), tt.fatti, tt.n]]), [12, 16, 16, 16, 18, 16]), 'Totali per deposito');
+    const sf = !!(I.store && I.store.conSfridi);
+    const pd = totaliDeposito(), tt = pd.reduce((t, d) => ({n: t.n + d.n, fatti: t.fatti + d.fatti, vg: t.vg + d.vg, vc: t.vc + d.vc, vt: t.vt + d.vt, vs: t.vs + d.vs}), {n: 0, fatti: 0, vg: 0, vc: 0, vt: 0, vs: 0});
+    const riga = (nome, d) => [nome, e2(d.vg), e2(d.vc), e2(d.vc - d.vg)].concat(sf ? [e2(d.vt)] : []).concat([d.fatti, d.n]);
+    XLSX.utils.book_append_sheet(wb, sheet([['Deposito', 'Valore G7', 'Valore contato', 'Differenza €'].concat(sf ? ['di cui trasformato in sfridi (€)'] : []).concat(['Articoli verificati', 'Articoli totali'])]
+      .concat(pd.map(d => riga(d.dep || '(vuoto)', d)))
+      .concat([riga('TOTALE', tt)]), [12, 16, 16, 16].concat(sf ? [26, 28] : []).concat([18, 16])), 'Totali per deposito');
+  }
+  /* foglio "Sfridi creati": gli sfridi nati dai semilavorati tagliati, con da dove arrivano e la quota del costo G7 */
+  function foglioSfridi(wb) {
+    const el = [];
+    for (const r of I.rows) for (const x of sfLista(r)) el.push([x.cod || '(in attesa di invio)', InvSfrido.ETICHETTE[x.f] || x.f, x.g, misuraSfr(x), x.pz, r.c, r.dep, x.q == null ? '' : e2(x.q), x.by || r.by, quandoLungo(x.at || r.at)]);
+    if (el.length) XLSX.utils.book_append_sheet(wb, sheet([['Codice sfrido', 'Tipo', 'Materiale', 'Misura (mm)', 'Quantità', 'Origine: codice articolo', 'Origine: deposito', 'Quota costo G7 (€)', 'Chi', 'Quando']]
+      .concat(el.sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'it', {numeric: true}))), [16, 9, 12, 24, 9, 20, 12, 16, 22, 18]), 'Sfridi creati');
+  }
+  function esportaSfridi() {
+    if (!xlsxReady()) return;
+    const wb = XLSX.utils.book_new(); foglioSfridi(wb);
+    XLSX.writeFile(wb, `${stem()}_sfridi_creati_${dataOggi()}.xlsx`);
   }
   /* il foglio per chi aggiorna G7: i costi corretti nell'app non arrivano a G7 da soli */
   function foglioCosti(wb) {
@@ -526,10 +776,10 @@
   /* copia di sicurezza: lo stato attuale di tutta la sessione, per il piano gratuito di Supabase che non ha backup giornalieri */
   function libroCopia() {
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, sheet([['Riga file G7', 'Deposito', 'Codice articolo', 'Descrizione', 'UM', 'Esistenza G7', 'Costo un. G7', 'Costo un. in uso', 'Valore G7', 'Tipo articolo', 'Ubicazione', 'Ultima data acq.', 'Ultimo fornitore', 'Stato', 'Contato', 'Contato da', 'Quando', 'Costo corretto da', 'Costo corretto il']]
-      .concat(I.rows.map(r => [r.n, r.dep, r.c, r.d, r.um, r.g7, r.cg == null ? '' : r.cg, costo(r) == null ? '' : costo(r), e2(valG7(r)), r.tp, r.ub, dataIt(r.da), r.fo, STATI[r.st], r.q == null ? '' : r.q, r.by, quandoLungo(r.at), r.cc_da || '', quandoLungo(r.cc_il)])),
-      [10, 9, 18, 40, 6, 12, 12, 14, 12, 24, 12, 14, 28, 14, 10, 20, 18, 20, 18]), 'Righe');
-    foglioTotali(wb); foglioCosti(wb);
+    XLSX.utils.book_append_sheet(wb, sheet([['Riga file G7', 'Deposito', 'Codice articolo', 'Descrizione', 'UM', 'Esistenza G7', 'Costo un. G7', 'Costo un. in uso', 'Valore G7', 'Tipo articolo', 'Ubicazione', 'Ultima data acq.', 'Ultimo fornitore', 'Stato', 'Contato', 'Contato da', 'Quando', 'Costo corretto da', 'Costo corretto il', 'Motivo', 'Pezzi tagliati', 'Sfridi creati']]
+      .concat(I.rows.map(r => [r.n, r.dep, r.c, r.d, r.um, r.g7, r.cg == null ? '' : r.cg, costo(r) == null ? '' : costo(r), e2(valG7(r)), r.tp, r.ub, dataIt(r.da), r.fo, STATI[r.st], r.q == null ? '' : r.q, r.by, quandoLungo(r.at), r.cc_da || '', quandoLungo(r.cc_il), motivoTxt(r), r.pt == null ? '' : r.pt, sfCodici(r)])),
+      [10, 9, 18, 40, 6, 12, 12, 14, 12, 24, 12, 14, 28, 14, 10, 20, 18, 20, 18, 22, 12, 24]), 'Righe');
+    foglioTotali(wb); foglioCosti(wb); foglioSfridi(wb);
     if (I.segn.length) XLSX.utils.book_append_sheet(wb, sheet([['Codice', 'Descrizione', 'Quantità', 'UM', 'Deposito', 'Nota', 'Segnalato da', 'Quando']]
       .concat(I.segn.map(s => [s.c, s.d, s.q, s.um, s.dep, s.nota, s.by, quandoLungo(s.at)])), [18, 40, 10, 6, 10, 30, 22, 18]), 'Segnalazioni');
     return wb;
@@ -549,10 +799,11 @@
     if (!xlsxReady()) return;
     const c = conteggi();
     const wb = XLSX.utils.book_new();
-    const aoa = [['Deposito', 'Tipo articolo', 'Codice articolo', 'Descrizione', 'UM', 'Giacenza G7', 'Contato', 'Differenza', 'Costo un.', 'Valore G7', 'Valore contato', 'Differenza €', 'Stato', 'Contato da', 'Quando']]
-      .concat(c.cambiano.map(r => [r.dep, r.tp, r.c, r.d, r.um, r.g7, r.q, Math.round((r.q - r.g7) * 1e6) / 1e6, costo(r) == null ? 'costo mancante' : costo(r), e2(valG7(r)), e2(valCont(r)), e2(valCont(r) - valG7(r)), STATI[r.st], r.by, quandoLungo(r.at)]));
-    XLSX.utils.book_append_sheet(wb, sheet(aoa, [10, 22, 18, 40, 6, 12, 10, 11, 12, 13, 14, 13, 14, 22, 18]), 'Differenze');
-    foglioTotali(wb); foglioCosti(wb);
+    const sf = !!(I.store && I.store.conSfridi);
+    const aoa = [['Deposito', 'Tipo articolo', 'Codice articolo', 'Descrizione', 'UM', 'Giacenza G7', 'Contato', 'Differenza', 'Costo un.', 'Valore G7', 'Valore contato', 'Differenza €', 'Stato', 'Contato da', 'Quando'].concat(sf ? ['Motivo', 'Sfridi creati'] : [])]
+      .concat(c.cambiano.map(r => [r.dep, r.tp, r.c, r.d, r.um, r.g7, r.q, Math.round((r.q - r.g7) * 1e6) / 1e6, costo(r) == null ? 'costo mancante' : costo(r), e2(valG7(r)), e2(valCont(r)), e2(valCont(r) - valG7(r)), STATI[r.st], r.by, quandoLungo(r.at)].concat(sf ? [motivoTxt(r), sfCodici(r)] : [])));
+    XLSX.utils.book_append_sheet(wb, sheet(aoa, [10, 22, 18, 40, 6, 12, 10, 11, 12, 13, 14, 13, 14, 22, 18].concat(sf ? [22, 24] : [])), 'Differenze');
+    foglioTotali(wb); foglioCosti(wb); foglioSfridi(wb);
     if (I.segn.length) XLSX.utils.book_append_sheet(wb, sheet([['Codice', 'Descrizione', 'Quantità', 'UM', 'Deposito', 'Nota', 'Segnalato da', 'Quando']]
       .concat(I.segn.map(s => [s.c, s.d, s.q, s.um, s.dep, s.nota, s.by, quandoLungo(s.at)])), [18, 40, 10, 6, 10, 30, 22, 18]), 'Segnalazioni');
     XLSX.writeFile(wb, `${stem()}_differenze_${dataOggi()}.xlsx`);
@@ -580,9 +831,11 @@
         if (!I.cur || I.cur.id !== id) return;
         const r = I.byN.get(n.n); if (!r) return;
         if (I.store.codaDi(id).some(x => x.n === n.n)) return;     // un mio conteggio sta ancora partendo: vale quello
-        const cambiato = r.st !== n.st || r.q !== n.q || r.cc !== n.cc;
+        const cambiato = r.st !== n.st || r.q !== n.q || r.cc !== n.cc || r.mt !== n.mt;
         if (!cambiato) return;                                      // è l'eco di quello che ho appena fatto io
-        Object.assign(r, {st: n.st, q: n.q, by: n.by, at: n.at, cc: n.cc, cc_da: n.cc_da, cc_il: n.cc_il});
+        const sfrCambiati = r.mt !== n.mt;
+        Object.assign(r, {st: n.st, q: n.q, by: n.by, at: n.at, cc: n.cc, cc_da: n.cc_da, cc_il: n.cc_il, mt: n.mt, pt: n.pt, rid: n.rid});
+        if (sfrCambiati) ricaricaSfridiPoi();                       // un altro dispositivo ha creato o annullato sfridi
         if (I.edit.has(r.n)) I.edit.delete(r.n);
         aggiornaProgresso(); if (I.f.st && I.f.st !== 'da') filtraMantenendoPosizione(); else disegna();
       },
@@ -607,8 +860,9 @@
       const inCoda = new Set(I.store.codaDi(id).map(x => x.n));
       for (const f of fresche) {
         const r = I.byN.get(f.n); if (!r || inCoda.has(f.n)) continue;
-        Object.assign(r, {st: f.st, q: f.q, by: f.by, at: f.at, cc: f.cc, cc_da: f.cc_da, cc_il: f.cc_il});
+        Object.assign(r, {st: f.st, q: f.q, by: f.by, at: f.at, cc: f.cc, cc_da: f.cc_da, cc_il: f.cc_il, mt: f.mt, pt: f.pt, rid: f.rid});
       }
+      I.sfrLista = await I.store.sfridi(id).catch(() => I.sfrLista || []); organizzaSfridi(I.sfrLista);
       const s = el.find(x => x.id === id);
       if (s && s.stato === 'chiuso' && I.cur.stato !== 'chiuso') { Object.assign(I.cur, s); fermaLive(); disegnaDettaglio(); return; }
       aggiornaProgresso(); disegna();
@@ -647,6 +901,8 @@
     else if (a.dataset.act === 'keep') { I.edit.delete(r.n); disegna(); }
     else if (a.dataset.act === 'diff') tastierino(r);
     else if (a.dataset.act === 'costo') costoModal(r);
+    else if (a.dataset.act === 'sfrido' || a.dataset.act === 'sfmod') sfridoModal(r);
+    else if (a.dataset.act === 'sfann') annullaSfridiModal(r);
   });
   root().addEventListener('change', e => {
     if (e.target.id === 'invFile') { const f = e.target.files[0]; e.target.value = ''; importa(f); }

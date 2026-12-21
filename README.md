@@ -42,6 +42,19 @@ Flusso: **export da G7 → import nell'app → conteggio da telefono → chiusur
 - **Copia di sicurezza**: il piano gratuito di Supabase non ha backup giornalieri. Il responsabile ha il pulsante **Scarica copia di sicurezza** (Excel con lo stato attuale) e alla chiusura l'app ne salva una da sola nell'archivio.
 - **Salvataggio**: login con email e password. I conteggi passano da una **coda nel telefono** e partono appena c'è rete; in alto l'indicatore “Tutto salvato” / “N conteggi in attesa di invio”. **Più dispositivi**: i dati sono nel cloud e **si aggiornano in tempo reale**: se un altro dispositivo conta un articolo, corregge un costo o chiude l'inventario, la riga cambia da sola (serve `006_ping_e_tempo_reale.sql`). Se due persone contano lo stesso articolo vale l'ultimo conteggio inviato e chi conta per secondo riceve un avviso con chi aveva già contato. Se la rete cade e poi torna, l'app ricarica da sola ciò che si è perso. I conteggi fatti senza rete restano nel telefono finché non partono. L'elenco si carica quando si apre l'inventario (serve la rete); la lista è “a finestra”, quindi resta fluida con 11.574 righe.
 
+### Semilavorati tagliati: Crea sfrido
+
+In G7 un semilavorato (es. lastra PP 10x1000x2000, UM PZ) risulta intero anche quando è stato tagliato e ne resta uno sfrido. Regola: **il pezzo intero resta in G7, il pezzo tagliato va nel magazzino sfridi**. Durante la conta, su **ogni** riga c'è **✂ Sfrido** (blu pieno per TipoArticolo SEMILAVORATO con UM PZ, con il solo bordo blu per tutte le altre righe, così nessun caso particolare resta scoperto). I pulsanti della riga sono in un'unica fila compatta: **✓** (OK), **Diverso**, **✕** (Non trovato), **✂ Sfrido**.
+
+- **Pannello** (adatto al telefono): *Pezzi interi rimasti* (di partenza esistenza G7 − 1, mai sotto 0; negativa → 0) e *Sfridi ricavati* (da 0 a N, **+ Aggiungi sfrido**). Ogni sfrido parte già compilato dall'articolo G7: tipo (Lastra/Tondo/Tubo dalla descrizione), materiale e misure (`inventario-sfrido.js` legge forme come `10X1000X2000`, `Ø60`, `D.60`, `L.1000`, `60x40`); si chiedono in evidenza solo le **misure che cambiano** (Lastra: larghezza e lunghezza; Tondo e Tubo: lunghezza), le altre sono già lì e si possono correggere. Se la descrizione non si legge i campi restano vuoti. Il riepilogo dice «In G7: da 3 a 2 pezzi. Creati 2 sfridi.». Il codice sfrido è automatico (come nel prelievo con avanzo).
+- **Dopo la conferma** la riga diventa «Trasformata in sfrido (N)» con i codici, **Modifica** (sostituisce gli sfridi già creati) e **Annulla** (li cancella e la riga torna «da verificare»; rifiutato con un messaggio chiaro se uno sfrido è già stato prelevato o modificato nel modulo sfridi).
+- **Conteggio**: la quantità contata è il numero di **pezzi interi rimasti**, quindi lo stato è quello di sempre (diverso; non trovato se 0). Nel file per G7 cambia solo la colonna D, con i pezzi interi. 0 sfridi è ammesso (pezzo scartato): la riga va a 0 con motivo «sfrido».
+- **Senza rete**: l'operazione entra nella coda dei conteggi come **un'unica voce** (conta in «in attesa di invio») e parte al ritorno della rete, una volta sola. Quando una conferma viene rifiutata dal database l'app lo dice con una finestra.
+- **Totali ed Excel**: in alto e per deposito compare «di cui trasformato in sfridi (€)» (valore G7 dei pezzi tagliati); la differenza totale non cambia. Il Riepilogo differenze ha le colonne *Motivo* e *Sfridi creati*, e c'è il foglio scaricabile **Sfridi creati** (codice, tipo, materiale, misura, quantità, origine, quota costo G7 indicativa, chi, quando).
+- **Valore degli sfridi**: deciso col cliente (21/12/2026) il metodo del magazzino sfridi, **peso × €/kg**, che resta invariato. La «quota costo G7» (costo articolo × misura sfrido / misura articolo) viene solo salvata nel database e riportata nel foglio «Sfridi creati» come dato indicativo; non compare nei totali. Nessuna misura minima: ogni pezzo che non corrisponde alle misure di G7 è uno sfrido.
+- **Database** (`supabase/migrations/009_crea_sfridi_da_inventario.sql`, **da eseguire a mano nel SQL Editor**, si può rieseguire): su `lotti` nuovi campi `origine_tipo` ('inventario'/'manuale'/'avanzo'; il nome è questo perché `origine` esisteva già come testo libero), `origine_inventario_id`, `origine_riga_id`, `origine_codice`, `origine_deposito`, `costo_quota_g7`, `origine_creato_da`; su `inventario_righe` `motivo_differenza` e `pezzi_tagliati`. Le funzioni `crea_sfridi_da_inventario` e `annulla_sfridi_da_inventario` fanno tutto in una sola transazione, sono riservate a utenti attivi, rifiutano inventari chiusi e finiscono nello storico modifiche. Una riga trasformata non si cambia con un conteggio normale: si usa Modifica o Annulla. Gli sfridi creati così non hanno righe in `movimenti` (come quelli del file iniziale). Se la `009` non è ancora stata eseguita, l'app funziona come prima e il pulsante non compare.
+- **Prove**: `node tools/test_inventario_sfrido.js` (lettura misure, bozza, quota); `node tools/test_inventario_coda.js` (anche la coda offline); `tools/db-test/prove_009.sh` prova le funzioni e i permessi su un Postgres locale (vedi l'intestazione dello script; non va mai usato su Supabase).
+
 ### Storico modifiche (solo base, schermata nascosta)
 
 Nel database (`supabase/migrations/004_storico_modifiche.sql`) ogni conteggio, correzione di costo e modifica a lotti e materiali viene registrata **da trigger** nella tabella `storico_modifiche` (chi, quando, tabella, articolo, valore prima e dopo). Nessun utente può modificarla o cancellarla; la legge solo il responsabile. Due funzioni, solo per il responsabile, tornano indietro: `ripristina_modifica(id)` e `ripristina_da(utente, da_quando)` (se su una riga ha lavorato poi un'altra persona, quella riga si salta e viene segnalata).
@@ -75,6 +88,7 @@ Prove automatiche sul file vero (non è nel repository, sta in `dati-locali/`) e
 npm i jszip
 node tools/test_inventario_xlsx.js dati-locali/elenco_codici_18_12_2026.xlsx
 node tools/test_inventario_coda.js
+node tools/test_inventario_sfrido.js
 ```
 
 ## Aspetto e navigazione
@@ -89,11 +103,12 @@ node tools/test_inventario_coda.js
 |---|---|---|
 | Pagina web | `index.html`, `style.css`, `app.js` | Sito statico, nessuna compilazione. Librerie da CDN: SheetJS 0.18.5 (Excel), supabase-js 2.45.4 |
 | Impostazioni | `config.js` | Indirizzo e chiave del progetto Supabase, e `MOSTRA_STORICO` |
-| Inventario | `inventario.js`, `inventario-xlsx.js`, `inventario-peso.js`, `inventario-store.js` | Sezione **A · Inventario**: schermate, lettura/scrittura del file G7 (JSZip 3.10.1 da CDN), salvataggio dati (tabelle e Storage di Supabase, con coda dei conteggi) |
+| Inventario | `inventario.js`, `inventario-xlsx.js`, `inventario-peso.js`, `inventario-sfrido.js`, `inventario-store.js` | Sezione **A · Inventario**: schermate, lettura/scrittura del file G7 (JSZip 3.10.1 da CDN), salvataggio dati (tabelle e Storage di Supabase, con coda dei conteggi) |
 | Database | `supabase/migrations/001_schema.sql` | Tabelle, permessi per ruolo, funzioni di prelievo/carico/rettifica |
 | Database inventario | `supabase/migrations/003_inventario.sql` | Tabelle `inventari`, `inventario_righe`, `inventario_segnalazioni`, funzione `cambia_costo`, archivio privato `inventari` e permessi. Si lancia dopo `001` |
 | Storico modifiche | `supabase/migrations/004_storico_modifiche.sql` | Tabella `storico_modifiche`, trigger e funzioni di ripristino (schermata nascosta). Si lancia dopo `003` |
 | Approvazione utenti | `supabase/migrations/007_approvazione_utenti.sql` | Colonna `bloccato` nei profili e regole: nessuno cambia il proprio ruolo o accesso, resta sempre almeno un responsabile attivo |
+| Crea sfrido da inventario | `supabase/migrations/009_crea_sfridi_da_inventario.sql` | Nuovi campi su `lotti` e `inventario_righe`, funzioni `crea_sfridi_da_inventario` e `annulla_sfridi_da_inventario` (vedi «Semilavorati tagliati») |
 | Gestione utenti dall'app | `supabase/migrations/008_gestione_utenti_da_app.sql` | Quattro funzioni riservate al responsabile attivo: `crea_utente`, `cambia_email_utente`, `cambia_password_utente`, `elimina_utente`. Un operatore che le chiama a mano riceve un errore |
 | Dati iniziali | `supabase/seed/002_dati_iniziali.sql` | Gli stessi 22 materiali e 278 lotti, per Supabase |
 | Strumenti | `tools/` | Script Python usati per leggere i 25 Excel originali e generare i dati |
@@ -138,6 +153,7 @@ Servono un account [Supabase](https://supabase.com) e uno [Netlify](https://netl
 7. Tempo reale e “tieni sveglio”: nuova query con tutto `supabase/migrations/006_ping_e_tempo_reale.sql` e **Run**.
 7 bis. Approvazione utenti: nuova query con tutto `supabase/migrations/007_approvazione_utenti.sql` e **Run** (questo si può rieseguire senza danni).
 7 ter. Gestione utenti dall'app: nuova query con tutto `supabase/migrations/008_gestione_utenti_da_app.sql` e **Run** (si può rieseguire senza danni). **Si fa una volta sola**: dopo, il responsabile aggiunge, modifica ed elimina le persone dall'app, senza più toccare Supabase.
+7 quater. Crea sfrido dall'inventario: nuova query con tutto `supabase/migrations/009_crea_sfridi_da_inventario.sql` e **Run** (si può rieseguire senza danni; da fare **prima** di usare il pulsante «Crea sfrido»).
 8. Controllo: esegui `select count(*), sum(pezzi) from lotti;` → deve dare **278** e **580**.
 
 Esegui ogni file **una sola volta**: rieseguirlo darebbe errore perché le tabelle esistono già.
