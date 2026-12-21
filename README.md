@@ -55,6 +55,16 @@ In G7 un semilavorato (es. lastra PP 10x1000x2000, UM PZ) risulta intero anche q
 - **Database** (`supabase/migrations/009_crea_sfridi_da_inventario.sql`, **da eseguire a mano nel SQL Editor**, si può rieseguire): su `lotti` nuovi campi `origine_tipo` ('inventario'/'manuale'/'avanzo'; il nome è questo perché `origine` esisteva già come testo libero), `origine_inventario_id`, `origine_riga_id`, `origine_codice`, `origine_deposito`, `costo_quota_g7`, `origine_creato_da`; su `inventario_righe` `motivo_differenza` e `pezzi_tagliati`. Le funzioni `crea_sfridi_da_inventario` e `annulla_sfridi_da_inventario` fanno tutto in una sola transazione, sono riservate a utenti attivi, rifiutano inventari chiusi e finiscono nello storico modifiche. Una riga trasformata non si cambia con un conteggio normale: si usa Modifica o Annulla. Gli sfridi creati così non hanno righe in `movimenti` (come quelli del file iniziale). Se la `009` non è ancora stata eseguita, l'app funziona come prima e il pulsante non compare.
 - **Prove**: `node tools/test_inventario_sfrido.js` (lettura misure, bozza, quota); `node tools/test_inventario_coda.js` (anche la coda offline); `tools/db-test/prove_009.sh` prova le funzioni e i permessi su un Postgres locale (vedi l'intestazione dello script; non va mai usato su Supabase).
 
+### Unità di misura diversa da G7
+
+Premendo **Diverso** compare «Unità di misura che stai usando» (PZ, KG, MT, MQ o **Altra…**, scritta a mano). Serve quando in G7 l'articolo ha un'unità e in magazzino si conta in un'altra (es. G7 in KG, contato in pezzi). La quantità si scrive nella **nuova** unità (nessuna conversione automatica).
+
+- La nuova unità resta **solo nell'app**: G7 non la legge. Per queste righe **la colonna D del file per G7 non cambia** (altrimenti G7 registrerebbe, per esempio, 5 kg invece di 5 pezzi).
+- Valore e differenze: il costo di G7 è riferito alla vecchia unità, quindi per queste righe il valore contato resta uguale a quello G7 (differenza 0).
+- La riga mostra «≠ UNITÀ CAMBIATA 5 PZ (G7: KG)». Nel riepilogo c'è il riquadro «con unità di misura cambiata» e il pulsante **Scarica unità di misura da correggere (Excel)**; il foglio «Unità di misura da correggere» è anche nei file *differenze* e *copia di sicurezza*. Chi aggiorna G7 corregge unità e costo **in G7 prima di reimportare**.
+- Qualunque operatore può usarla. Se si torna all'unità di G7, o si sceglie OK / Non trovato / Rimetti da verificare, la nuova unità si azzera da sola (anche nel database).
+- Serve `supabase/migrations/010_unita_di_misura_contata.sql` (a mano nel SQL Editor, dopo la 009, rieseguibile). Senza la 010 la scelta dell'unità non compare e il resto funziona come prima.
+
 ### Storico modifiche (solo base, schermata nascosta)
 
 Nel database (`supabase/migrations/004_storico_modifiche.sql`) ogni conteggio, correzione di costo e modifica a lotti e materiali viene registrata **da trigger** nella tabella `storico_modifiche` (chi, quando, tabella, articolo, valore prima e dopo). Nessun utente può modificarla o cancellarla; la legge solo il responsabile. Due funzioni, solo per il responsabile, tornano indietro: `ripristina_modifica(id)` e `ripristina_da(utente, da_quando)` (se su una riga ha lavorato poi un'altra persona, quella riga si salta e viene segnalata).
@@ -153,6 +163,7 @@ Servono un account [Supabase](https://supabase.com) e uno [Netlify](https://netl
 7. Tempo reale e “tieni sveglio”: nuova query con tutto `supabase/migrations/006_ping_e_tempo_reale.sql` e **Run**.
 7 bis. Approvazione utenti: nuova query con tutto `supabase/migrations/007_approvazione_utenti.sql` e **Run** (questo si può rieseguire senza danni).
 7 ter. Gestione utenti dall'app: nuova query con tutto `supabase/migrations/008_gestione_utenti_da_app.sql` e **Run** (si può rieseguire senza danni). **Si fa una volta sola**: dopo, il responsabile aggiunge, modifica ed elimina le persone dall'app, senza più toccare Supabase.
+7 quinquies. Unità di misura contata: nuova query con tutto `supabase/migrations/010_unita_di_misura_contata.sql` e **Run** (dopo la 009; rieseguibile).
 7 quater. Crea sfrido dall'inventario: nuova query con tutto `supabase/migrations/009_crea_sfridi_da_inventario.sql` e **Run** (si può rieseguire senza danni; da fare **prima** di usare il pulsante «Crea sfrido»).
 8. Controllo: esegui `select count(*), sum(pezzi) from lotti;` → deve dare **278** e **580**.
 

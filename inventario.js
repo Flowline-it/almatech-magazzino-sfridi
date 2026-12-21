@@ -22,7 +22,7 @@
      finché il costo non viene corretto dal responsabile: così il totale torna al centesimo con G7. */
   const costo = r => r.cc != null ? r.cc : r.cg;
   const valG7 = r => r.cc != null ? r.g7 * r.cc : (r.v || 0);
-  const valCont = r => r.st === 'da' ? valG7(r) : (r.cc == null && r.q === r.g7 ? (r.v || 0) : (costo(r) == null ? 0 : r.q * costo(r)));
+  const valCont = r => r.st === 'da' || r.uc ? valG7(r) : (r.cc == null && r.q === r.g7 ? (r.v || 0) : (costo(r) == null ? 0 : r.q * costo(r)));
   /* "Crea sfrido": valore G7 dei pezzi tagliati, e quota di costo G7 degli sfridi creati (r.sq, calcolata quando si caricano gli sfridi) */
   const valTag = r => r.mt === 'sfrido' && r.pt ? r.pt * (costo(r) || 0) : 0;
   const valSfr = r => r.sq || 0;
@@ -301,6 +301,7 @@
       const dif = r.q - r.g7;
       const testo = r.st === 'ok' ? `✓ OK <span>${fq(r.q)} ${esc(r.um)}</span>`
         : r.st === 'nt' ? `✗ NON TROVATO <span>0 ${esc(r.um)}</span>`
+        : r.uc ? `≠ UNITÀ CAMBIATA <span>${fq(r.q)} ${esc(r.uc)} (G7: ${esc(r.um)})</span>`
         : `≠ DIVERSO <span>${fq(r.q)} ${esc(r.um)} (${dif > 0 ? '+' : ''}${fq(dif)})</span>`;
       azioni = `<div class="inv-done ${r.st}"><div class="inv-done-t">${testo}</div>${chiuso ? '' : '<button class="inv-edit" data-act="edit" type="button">Modifica</button>'}</div>`;
     } else {
@@ -323,13 +324,13 @@
   }
 
   /* ------------------------------ conteggio ------------------------------ */
-  async function conta(n, st, q) {
+  async function conta(n, st, q, uc = '') {
     if (I.cur.stato === 'chiuso') return;
     const r = I.byN.get(n); if (!r) return;
     if (st === 'ok' && r.g7 < 0) { toast('Giacenza negativa: scegli “Non trovato” oppure inserisci la quantità contata.'); return; }
     I.edit.delete(n);
-    const patch = {st, q, by: st === 'da' ? '' : chi(), at: new Date().toISOString()};
-    const prima = {st: r.st, q: r.q, by: r.by, at: r.at};
+    const patch = {st, q, by: st === 'da' ? '' : chi(), at: new Date().toISOString(), uc: st === 'diff' ? uc : ''};
+    const prima = {st: r.st, q: r.q, by: r.by, at: r.at, uc: r.uc};
     Object.assign(r, patch);
     aggiornaProgresso(); if (I.f.st && I.f.st !== 'da') filtraMantenendoPosizione(); else disegna();   // con "Da verificare" la riga contata resta al suo posto: niente salti sotto il dito
     try {
@@ -340,19 +341,40 @@
   }
   function filtraMantenendoPosizione() { const y = scrollY; filtra(); scrollTo(0, y); }
 
+  const UM_COMUNI = ['PZ', 'KG', 'MT', 'MQ'];
   function tastierino(r) {
-    const interi = INTERI.has(r.um.toUpperCase());
+    let um = (r.uc || r.um).toUpperCase(), interi = INTERI.has(um);
+    const conUm = !!(I.store && I.store.conUm);
     let v = r.st === 'diff' ? String(r.q).replace('.', ',') : '';
     openModal(`<h3>Quanti ne hai contati?</h3>
-      <p class="calc" style="margin:0"><b>${esc(r.c.trim())}</b> · ${esc(r.d)}<br>In G7: <b>${fq(r.g7)} ${esc(r.um)}</b>${interi ? '' : ' · puoi usare i decimali'}</p>
+      <p class="calc" style="margin:0"><b>${esc(r.c.trim())}</b> · ${esc(r.d)}<br>In G7: <b>${fq(r.g7)} ${esc(r.um)}</b><span id="kDec">${interi ? '' : ' · puoi usare i decimali'}</span></p>
+      ${conUm ? `<div class="field"><label for="kUm">Unità di misura che stai usando</label><select id="kUm">${[...new Set([r.um.toUpperCase(), ...UM_COMUNI, um])].map(u => `<option value="${esc(u)}"${u === um ? ' selected' : ''}>${esc(u)}${u === r.um.toUpperCase() ? ' (come in G7)' : ''}</option>`).join('')}<option value="__altra">Altra…</option></select>
+        <input id="kUmAltra" autocomplete="off" maxlength="10" placeholder="Scrivi l'unità (es. LT)" hidden></div>
+        <p class="calc" id="kUmNota" style="margin:0" hidden>Unità diversa da G7: la nuova unità resta nell'app. Nel file per G7 questa riga non cambia e va nel foglio “Unità di misura da correggere”.</p>` : ''}
       <div class="inv-disp" id="kDisp" aria-live="polite"></div>
       <div class="inv-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button type="button" data-k="${k}">${k}</button>`).join('')}
-        <button type="button" data-k="," ${interi ? 'disabled' : ''}>,</button><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Cancella">⌫</button></div>
-      ${r.um.toUpperCase() === 'KG' ? '<button class="btn" id="kCalc" type="button">Calcola i kg da metri o pezzi…</button>' : ''}
+        <button type="button" data-k="," id="kVirg" ${interi ? 'disabled' : ''}>,</button><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Cancella">⌫</button></div>
+      ${r.um.toUpperCase() === 'KG' ? '<button class="btn" id="kCalc" type="button"' + (um === 'KG' ? '' : ' hidden') + '>Calcola i kg da metri o pezzi…</button>' : ''}
       <div class="actions"><button class="btn ghost" data-close type="button">Annulla</button><button class="btn primary" id="kOk" type="button">Salva</button></div>`);
     const disp = $('kDisp'), ok = $('kOk');
     if ($('kCalc')) $('kCalc').addEventListener('click', () => calcolaModal(r));
-    const agg = () => { disp.textContent = v === '' ? '—' : v + ' ' + r.um; ok.disabled = v === '' || v === ','; };
+    const agg = () => {
+      if ($('kVirg')) $('kVirg').disabled = interi;
+      if ($('kDec')) $('kDec').textContent = interi ? '' : ' · puoi usare i decimali';
+      if (interi && v.includes(',')) v = v.split(',')[0];
+      if ($('kCalc')) $('kCalc').hidden = um !== 'KG';
+      if ($('kUmNota')) $('kUmNota').hidden = um === r.um.toUpperCase() || !um;
+      disp.textContent = v === '' ? '—' : v + ' ' + um; ok.disabled = v === '' || v === ',' || !um;
+    };
+    if ($('kUm')) {
+      const alt = $('kUmAltra');
+      $('kUm').addEventListener('change', e => {
+        if (e.target.value === '__altra') { alt.hidden = false; alt.focus(); um = alt.value.trim().toUpperCase(); }
+        else { alt.hidden = true; um = e.target.value; }
+        interi = INTERI.has(um); agg();
+      });
+      alt.addEventListener('input', () => { um = alt.value.trim().toUpperCase(); interi = INTERI.has(um); agg(); });
+    }
     const tasto = k => {
       if (k === 'del') v = v.slice(0, -1);
       else if (k === ',') { if (!interi && !v.includes(',')) v = (v === '' ? '0' : v) + ','; }
@@ -362,12 +384,13 @@
     modal.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => tasto(b.dataset.k)));
     const salva = () => {
       if (ok.disabled) return;
-      const q = parseFloat(v.replace(',', '.')); closeModal(); applica(r, q);
+      const q = parseFloat(v.replace(',', '.')); closeModal(); applica(r, q, um);
     };
     ok.addEventListener('click', salva);
     const ac = new AbortController();
     document.addEventListener('keydown', e => {
       if (ov.hidden) { ac.abort(); return; }
+      if (e.target && /^(INPUT|SELECT)$/.test(e.target.tagName)) return;   // si sta scrivendo l'unità di misura
       if (/^\d$/.test(e.key) || e.key === ',' || e.key === '.') { tasto(e.key === '.' ? ',' : e.key); e.preventDefault(); }
       else if (e.key === 'Backspace') { tasto('del'); e.preventDefault(); }
       else if (e.key === 'Enter') { e.preventDefault(); salva(); }
@@ -376,7 +399,11 @@
   }
 
   /* salva un valore contato: uguale a G7 = OK, zero = non trovato, altro = diverso */
-  function applica(r, q) { if (q === r.g7) conta(r.n, 'ok', r.g7); else if (q === 0) conta(r.n, 'nt', 0); else conta(r.n, 'diff', q); }
+  function applica(r, q, um) {
+    if (q === 0) conta(r.n, 'nt', 0);                                  // zero = non trovato, qualunque unità
+    else if (um && um !== r.um.toUpperCase()) conta(r.n, 'diff', q, um);   // unità cambiata: sempre "diverso", la quantità è nella nuova unità
+    else if (q === r.g7) conta(r.n, 'ok', r.g7); else conta(r.n, 'diff', q);
+  }
 
   /* articoli a peso (KG): si contano metri o pezzi e l'app calcola i kg col peso specifico */
   function calcolaModal(r) {
@@ -656,8 +683,8 @@
           misura_origine: it.forma === 'LASTRA' ? {larghezza: o.la, lunghezza: o.lu} : {lunghezza: o.lu}};
       });
       const interi = P.interi, tag = tagliati();
-      const patch = {st: interi === r.g7 ? 'ok' : interi === 0 ? 'nt' : 'diff', q: interi, by: chi(), at: new Date().toISOString(), mt: 'sfrido', pt: tag};
-      const prima = {st: r.st, q: r.q, by: r.by, at: r.at, mt: r.mt, pt: r.pt};
+      const patch = {st: interi === r.g7 ? 'ok' : interi === 0 ? 'nt' : 'diff', q: interi, by: chi(), at: new Date().toISOString(), mt: 'sfrido', pt: tag, uc: ''};
+      const prima = {st: r.st, q: r.q, by: r.by, at: r.at, mt: r.mt, pt: r.pt, uc: r.uc};
       $('sfOk').disabled = true;
       try {
         Object.assign(r, patch); I.edit.delete(r.n);
@@ -677,8 +704,8 @@
       <p class="calc" style="margin:0">Se uno sfrido è già stato prelevato o modificato nel modulo sfridi, l'annullamento viene rifiutato.</p>
       <div class="actions"><button class="btn ghost" data-close type="button">Indietro</button><button class="btn danger" id="saOk" type="button">Annulla gli sfridi</button></div>`);
     $('saOk').onclick = async () => {
-      const patch = {st: 'da', q: null, by: '', at: '', mt: '', pt: null};
-      const prima = {st: r.st, q: r.q, by: r.by, at: r.at, mt: r.mt, pt: r.pt};
+      const patch = {st: 'da', q: null, by: '', at: '', mt: '', pt: null, uc: ''};
+      const prima = {st: r.st, q: r.q, by: r.by, at: r.at, mt: r.mt, pt: r.pt, uc: r.uc};
       try {
         Object.assign(r, patch);
         await I.store.annullaSfridi(I.cur.id, r.n, r.rid, r.c.trim(), patch);
@@ -689,10 +716,10 @@
   }
 
   /* ------------------------------ riepilogo, chiusura, export ------------------------------ */
-  const cambia = r => (r.st === 'diff' || r.st === 'nt') && r.q !== r.g7;
+  const cambia = r => (r.st === 'diff' || r.st === 'nt') && r.q !== r.g7 && !r.uc;   // con l'unità cambiata la quantità non va a G7
   function conteggi() {
-    const c = {ok: 0, diff: 0, nt: 0, da: 0, cambiano: []};
-    for (const r of I.rows) { c[r.st]++; if (cambia(r)) c.cambiano.push(r); }
+    const c = {ok: 0, diff: 0, nt: 0, da: 0, cambiano: [], umCambiata: []};
+    for (const r of I.rows) { c[r.st]++; if (cambia(r)) c.cambiano.push(r); if (r.uc) c.umCambiata.push(r); }
     return c;
   }
   function riepilogoModal() {
@@ -708,12 +735,13 @@
         <div><b>${fi(c.ok)}</b><small>OK</small></div><div><b>${fi(dif.length)}</b><small>con giacenza da correggere</small></div>
         <div><b>${fi(c.nt - dif.filter(r => r.st === 'nt').length)}</b><small>non trovati già a 0 in G7</small></div><div><b>${fi(c.da)}</b><small>non verificati (restano come in G7)</small></div>
         <div><b>${fi(I.segn.length)}</b><small>segnalazioni (non vanno in G7)</small></div>
+        ${c.umCambiata.length ? `<div><b>${fi(c.umCambiata.length)}</b><small>con unità di misura cambiata (da correggere in G7 a mano)</small></div>` : ''}
         ${sf ? `<div><b>${fi(nTrasf)}</b><small>trasformati in sfrido (${fi(nSf)} ${nSf === 1 ? 'sfrido creato' : 'sfridi creati'})</small></div>` : ''}</div>
       <h4 style="margin:4px 0 0">Totali per deposito</h4>${tabDep}
       ${dif.length ? `<h4 style="margin:4px 0 0">Differenze</h4><div class="diffbox"><table class="diff"><thead><tr><th>Dep.</th><th>Codice</th><th>Descrizione</th><th class="r">G7</th><th class="r">Contato</th><th class="r">Diff.</th><th>UM</th><th class="r">Diff. €</th>${sf ? '<th>Motivo</th><th>Sfridi creati</th>' : ''}</tr></thead><tbody>${righe}</tbody></table></div>
         ${dif.length > 200 ? `<p class="calc" style="margin:0">Mostro le prime 200 su ${fi(dif.length)}: l'elenco completo è nel foglio Excel delle differenze.</p>` : ''}` : '<p class="calc" style="margin:0">Nessuna differenza rispetto a G7.</p>'}
       <div class="actions" style="flex-wrap:wrap">
-        <button class="btn" id="rxDif" type="button">Scarica differenze (Excel)</button>
+        <button class="btn" id="rxDif" type="button">Scarica differenze (Excel)</button>${c.umCambiata.length ? '<button class="btn" id="rxUm" type="button">Scarica unità di misura da correggere (Excel)</button>' : ''}
         ${nSf ? '<button class="btn" id="rxSfr" type="button">Scarica sfridi creati (Excel)</button>' : ''}
         ${resp ? '<button class="btn" id="rxCopia" type="button">Scarica copia di sicurezza</button>' : ''}
         ${resp ? `<button class="btn" id="rxG7" type="button">Scarica file per G7${chiuso ? '' : ' (provvisorio)'}</button>` : ''}
@@ -722,6 +750,7 @@
       ${resp && !chiuso ? '<p class="calc" style="margin:0">Il file per G7 parte dal file originale e cambia solo la colonna Esistenza degli articoli con una giacenza diversa. Prima della chiusura è “provvisorio”: non reimportarlo in G7 finché l\'inventario è aperto. Il piano gratuito di Supabase non fa copie di sicurezza da solo: alla chiusura se ne salva una nell\'archivio, e con “Scarica copia di sicurezza” ne hai una sul tuo computer quando vuoi.</p>' : ''}`);
     $('rxDif').onclick = esportaDifferenze;
     if ($('rxSfr')) $('rxSfr').onclick = esportaSfridi;
+    if ($('rxUm')) $('rxUm').onclick = esportaUm;
     if ($('rxG7')) $('rxG7').onclick = esportaG7;
     if ($('rxCopia')) $('rxCopia').onclick = scaricaCopia;
     if ($('rxChiudi')) $('rxChiudi').onclick = () => chiudiModal(c);
@@ -767,6 +796,17 @@
     const wb = XLSX.utils.book_new(); foglioSfridi(wb);
     XLSX.writeFile(wb, `${stem()}_sfridi_creati_${dataOggi()}.xlsx`);
   }
+  /* righe contate in un'altra unità di misura: G7 non le legge, le corregge a mano chi aggiorna G7 */
+  function foglioUm(wb) {
+    const el = I.rows.filter(r => r.uc);
+    if (el.length) XLSX.utils.book_append_sheet(wb, sheet([['Deposito', 'Codice articolo', 'Descrizione', 'UM in G7', 'Nuova UM', 'Giacenza G7 (UM G7)', 'Quantità contata (nuova UM)', 'Costo un. G7 (riferito alla UM G7)', 'Contato da', 'Quando']]
+      .concat(el.map(r => [r.dep, r.c.trim(), r.d, r.um, r.uc, r.g7, r.q, costo(r) == null ? 'costo mancante' : costo(r), r.by, quandoLungo(r.at)])), [10, 18, 40, 10, 10, 14, 16, 18, 22, 18]), 'Unità di misura da correggere');
+  }
+  function esportaUm() {
+    if (!xlsxReady()) return;
+    const wb = XLSX.utils.book_new(); foglioUm(wb);
+    XLSX.writeFile(wb, `${stem()}_unita_di_misura_da_correggere_${dataOggi()}.xlsx`);
+  }
   /* il foglio per chi aggiorna G7: i costi corretti nell'app non arrivano a G7 da soli */
   function foglioCosti(wb) {
     const cor = I.rows.filter(r => r.cc != null);
@@ -779,7 +819,7 @@
     XLSX.utils.book_append_sheet(wb, sheet([['Riga file G7', 'Deposito', 'Codice articolo', 'Descrizione', 'UM', 'Esistenza G7', 'Costo un. G7', 'Costo un. in uso', 'Valore G7', 'Tipo articolo', 'Ubicazione', 'Ultima data acq.', 'Ultimo fornitore', 'Stato', 'Contato', 'Contato da', 'Quando', 'Costo corretto da', 'Costo corretto il', 'Motivo', 'Pezzi tagliati', 'Sfridi creati']]
       .concat(I.rows.map(r => [r.n, r.dep, r.c, r.d, r.um, r.g7, r.cg == null ? '' : r.cg, costo(r) == null ? '' : costo(r), e2(valG7(r)), r.tp, r.ub, dataIt(r.da), r.fo, STATI[r.st], r.q == null ? '' : r.q, r.by, quandoLungo(r.at), r.cc_da || '', quandoLungo(r.cc_il), motivoTxt(r), r.pt == null ? '' : r.pt, sfCodici(r)])),
       [10, 9, 18, 40, 6, 12, 12, 14, 12, 24, 12, 14, 28, 14, 10, 20, 18, 20, 18, 22, 12, 24]), 'Righe');
-    foglioTotali(wb); foglioCosti(wb); foglioSfridi(wb);
+    foglioTotali(wb); foglioCosti(wb); foglioSfridi(wb); foglioUm(wb);
     if (I.segn.length) XLSX.utils.book_append_sheet(wb, sheet([['Codice', 'Descrizione', 'Quantità', 'UM', 'Deposito', 'Nota', 'Segnalato da', 'Quando']]
       .concat(I.segn.map(s => [s.c, s.d, s.q, s.um, s.dep, s.nota, s.by, quandoLungo(s.at)])), [18, 40, 10, 6, 10, 30, 22, 18]), 'Segnalazioni');
     return wb;
@@ -803,7 +843,7 @@
     const aoa = [['Deposito', 'Tipo articolo', 'Codice articolo', 'Descrizione', 'UM', 'Giacenza G7', 'Contato', 'Differenza', 'Costo un.', 'Valore G7', 'Valore contato', 'Differenza €', 'Stato', 'Contato da', 'Quando'].concat(sf ? ['Motivo', 'Sfridi creati'] : [])]
       .concat(c.cambiano.map(r => [r.dep, r.tp, r.c, r.d, r.um, r.g7, r.q, Math.round((r.q - r.g7) * 1e6) / 1e6, costo(r) == null ? 'costo mancante' : costo(r), e2(valG7(r)), e2(valCont(r)), e2(valCont(r) - valG7(r)), STATI[r.st], r.by, quandoLungo(r.at)].concat(sf ? [motivoTxt(r), sfCodici(r)] : [])));
     XLSX.utils.book_append_sheet(wb, sheet(aoa, [10, 22, 18, 40, 6, 12, 10, 11, 12, 13, 14, 13, 14, 22, 18].concat(sf ? [22, 24] : [])), 'Differenze');
-    foglioTotali(wb); foglioCosti(wb); foglioSfridi(wb);
+    foglioTotali(wb); foglioCosti(wb); foglioSfridi(wb); foglioUm(wb);
     if (I.segn.length) XLSX.utils.book_append_sheet(wb, sheet([['Codice', 'Descrizione', 'Quantità', 'UM', 'Deposito', 'Nota', 'Segnalato da', 'Quando']]
       .concat(I.segn.map(s => [s.c, s.d, s.q, s.um, s.dep, s.nota, s.by, quandoLungo(s.at)])), [18, 40, 10, 6, 10, 30, 22, 18]), 'Segnalazioni');
     XLSX.writeFile(wb, `${stem()}_differenze_${dataOggi()}.xlsx`);
@@ -831,10 +871,10 @@
         if (!I.cur || I.cur.id !== id) return;
         const r = I.byN.get(n.n); if (!r) return;
         if (I.store.codaDi(id).some(x => x.n === n.n)) return;     // un mio conteggio sta ancora partendo: vale quello
-        const cambiato = r.st !== n.st || r.q !== n.q || r.cc !== n.cc || r.mt !== n.mt;
+        const cambiato = r.st !== n.st || r.q !== n.q || r.cc !== n.cc || r.mt !== n.mt || r.uc !== n.uc;
         if (!cambiato) return;                                      // è l'eco di quello che ho appena fatto io
         const sfrCambiati = r.mt !== n.mt;
-        Object.assign(r, {st: n.st, q: n.q, by: n.by, at: n.at, cc: n.cc, cc_da: n.cc_da, cc_il: n.cc_il, mt: n.mt, pt: n.pt, rid: n.rid});
+        Object.assign(r, {st: n.st, q: n.q, by: n.by, at: n.at, cc: n.cc, cc_da: n.cc_da, cc_il: n.cc_il, mt: n.mt, pt: n.pt, rid: n.rid, uc: n.uc});
         if (sfrCambiati) ricaricaSfridiPoi();                       // un altro dispositivo ha creato o annullato sfridi
         if (I.edit.has(r.n)) I.edit.delete(r.n);
         aggiornaProgresso(); if (I.f.st && I.f.st !== 'da') filtraMantenendoPosizione(); else disegna();
@@ -860,7 +900,7 @@
       const inCoda = new Set(I.store.codaDi(id).map(x => x.n));
       for (const f of fresche) {
         const r = I.byN.get(f.n); if (!r || inCoda.has(f.n)) continue;
-        Object.assign(r, {st: f.st, q: f.q, by: f.by, at: f.at, cc: f.cc, cc_da: f.cc_da, cc_il: f.cc_il, mt: f.mt, pt: f.pt, rid: f.rid});
+        Object.assign(r, {st: f.st, q: f.q, by: f.by, at: f.at, cc: f.cc, cc_da: f.cc_da, cc_il: f.cc_il, mt: f.mt, pt: f.pt, rid: f.rid, uc: f.uc});
       }
       I.sfrLista = await I.store.sfridi(id).catch(() => I.sfrLista || []); organizzaSfridi(I.sfrLista);
       const s = el.find(x => x.id === id);
