@@ -59,9 +59,9 @@ In G7 un semilavorato (es. lastra PP 10x1000x2000, UM PZ) risulta intero anche q
 
 Premendo **Diverso** compare «Unità di misura che stai usando» (PZ, KG, MT, MQ o **Altra…**, scritta a mano). Serve quando in G7 l'articolo ha un'unità e in magazzino si conta in un'altra (es. G7 in KG, contato in pezzi). La quantità si scrive nella **nuova** unità (nessuna conversione automatica).
 
-- La nuova unità resta **solo nell'app**: G7 non la legge. Per queste righe **la colonna D del file per G7 non cambia** (altrimenti G7 registrerebbe, per esempio, 5 kg invece di 5 pezzi).
+- La nuova unità resta **solo nell'app** (G7 non legge le unità). Nel file per G7 la colonna D riceve la quantità **nella nuova unità**: deciso con Marco (21/12/2026), che **prima di reimportare cambia unità e costo in G7**. Il riepilogo lo ricorda con un avviso e il foglio «Unità di misura da correggere» elenca gli articoli.
 - Valore e differenze: il costo di G7 è riferito alla vecchia unità, quindi per queste righe il valore contato resta uguale a quello G7 (differenza 0).
-- La riga mostra «≠ UNITÀ CAMBIATA 5 PZ (G7: KG)». Nel riepilogo c'è il riquadro «con unità di misura cambiata» e il pulsante **Scarica unità di misura da correggere (Excel)**; il foglio «Unità di misura da correggere» è anche nei file *differenze* e *copia di sicurezza*. Chi aggiorna G7 corregge unità e costo **in G7 prima di reimportare**.
+- La riga mostra «≠ UNITÀ CAMBIATA 5 PZ (G7: KG)». Nel riepilogo c'è il riquadro «con unità di misura cambiata» e il pulsante **Scarica unità di misura da correggere (Excel)**; il foglio «Unità di misura da correggere» è anche nei file *differenze* e *copia di sicurezza*. 
 - Qualunque operatore può usarla. Se si torna all'unità di G7, o si sceglie OK / Non trovato / Rimetti da verificare, la nuova unità si azzera da sola (anche nel database).
 - Serve `supabase/migrations/010_unita_di_misura_contata.sql` (a mano nel SQL Editor, dopo la 009, rieseguibile). Senza la 010 la scelta dell'unità non compare e il resto funziona come prima.
 
@@ -122,7 +122,7 @@ node tools/test_inventario_sfrido.js
 | Gestione utenti dall'app | `supabase/migrations/008_gestione_utenti_da_app.sql` | Quattro funzioni riservate al responsabile attivo: `crea_utente`, `cambia_email_utente`, `cambia_password_utente`, `elimina_utente`. Un operatore che le chiama a mano riceve un errore |
 | Dati iniziali | `supabase/seed/002_dati_iniziali.sql` | Gli stessi 22 materiali e 278 lotti, per Supabase |
 | Strumenti | `tools/` | Script Python usati per leggere i 25 Excel originali e generare i dati |
-| Guida operatori | `docs/GUIDA-UTENTE.md` | Istruzioni d'uso per chi lavora in magazzino |
+| Guide d'uso | `docs/GUIDA-OPERATORE.md`, `docs/GUIDA-RESPONSABILE.md` (indice in `docs/GUIDA-UTENTE.md`) | Istruzioni per chi lavora in magazzino e per il responsabile |
 
 ### Tabelle
 

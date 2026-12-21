@@ -350,7 +350,7 @@
       <p class="calc" style="margin:0"><b>${esc(r.c.trim())}</b> · ${esc(r.d)}<br>In G7: <b>${fq(r.g7)} ${esc(r.um)}</b><span id="kDec">${interi ? '' : ' · puoi usare i decimali'}</span></p>
       ${conUm ? `<div class="field"><label for="kUm">Unità di misura che stai usando</label><select id="kUm">${[...new Set([r.um.toUpperCase(), ...UM_COMUNI, um])].map(u => `<option value="${esc(u)}"${u === um ? ' selected' : ''}>${esc(u)}${u === r.um.toUpperCase() ? ' (come in G7)' : ''}</option>`).join('')}<option value="__altra">Altra…</option></select>
         <input id="kUmAltra" autocomplete="off" maxlength="10" placeholder="Scrivi l'unità (es. LT)" hidden></div>
-        <p class="calc" id="kUmNota" style="margin:0" hidden>Unità diversa da G7: la nuova unità resta nell'app. Nel file per G7 questa riga non cambia e va nel foglio “Unità di misura da correggere”.</p>` : ''}
+        <p class="calc" id="kUmNota" style="margin:0" hidden>Unità diversa da G7: nel file per G7 va questa quantità, nella nuova unità. Il responsabile cambia l'unità in G7 prima di reimportare.</p>` : ''}
       <div class="inv-disp" id="kDisp" aria-live="polite"></div>
       <div class="inv-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button type="button" data-k="${k}">${k}</button>`).join('')}
         <button type="button" data-k="," id="kVirg" ${interi ? 'disabled' : ''}>,</button><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Cancella">⌫</button></div>
@@ -716,7 +716,7 @@
   }
 
   /* ------------------------------ riepilogo, chiusura, export ------------------------------ */
-  const cambia = r => (r.st === 'diff' || r.st === 'nt') && r.q !== r.g7 && !r.uc;   // con l'unità cambiata la quantità non va a G7
+  const cambia = r => (r.st === 'diff' || r.st === 'nt') && (r.q !== r.g7 || !!r.uc);   // con l'unità cambiata la quantità va comunque a G7: Marco prima cambia l'unità in G7
   function conteggi() {
     const c = {ok: 0, diff: 0, nt: 0, da: 0, cambiano: [], umCambiata: []};
     for (const r of I.rows) { c[r.st]++; if (cambia(r)) c.cambiano.push(r); if (r.uc) c.umCambiata.push(r); }
@@ -725,7 +725,7 @@
   function riepilogoModal() {
     const c = conteggi(), chiuso = I.cur.stato === 'chiuso', resp = S.resp, dif = c.cambiano;
     const sf = !!(I.store && I.store.conSfridi);
-    const righe = dif.slice(0, 200).map(r => `<tr><td>${esc(r.dep || '—')}</td><td>${esc(r.c.trim())}</td><td>${esc(r.d)}</td><td class="r">${fq(r.g7)}</td><td class="r">${fq(r.q)}</td><td class="r"><b>${r.q - r.g7 > 0 ? '+' : ''}${fq(r.q - r.g7)}</b></td><td>${esc(r.um)}</td><td class="r">${fd(valCont(r) - valG7(r))}</td>${sf ? `<td>${motivoTxt(r)}</td><td>${esc(sfCodici(r))}</td>` : ''}</tr>`).join('');
+    const righe = dif.slice(0, 200).map(r => `<tr><td>${esc(r.dep || '—')}</td><td>${esc(r.c.trim())}</td><td>${esc(r.d)}</td><td class="r">${fq(r.g7)}</td><td class="r">${fq(r.q)}</td><td class="r"><b>${r.uc ? '—' : (r.q - r.g7 > 0 ? '+' : '') + fq(r.q - r.g7)}</b></td><td>${esc(r.uc ? r.um + ' → ' + r.uc : r.um)}</td><td class="r">${fd(valCont(r) - valG7(r))}</td>${sf ? `<td>${motivoTxt(r)}</td><td>${esc(sfCodici(r))}</td>` : ''}</tr>`).join('');
     const pd = totaliDeposito(), tt = pd.reduce((t, d) => ({n: t.n + d.n, fatti: t.fatti + d.fatti, vg: t.vg + d.vg, vc: t.vc + d.vc, vt: t.vt + d.vt, vs: t.vs + d.vs}), {n: 0, fatti: 0, vg: 0, vc: 0, vt: 0, vs: 0});
     const tabDep = `<div class="diffbox"><table class="diff"><thead><tr><th>Deposito</th><th class="r">Valore G7</th><th class="r">Valore contato</th><th class="r">Differenza</th>${sf ? '<th class="r">di cui trasformato in sfridi (€)</th>' : ''}<th class="r">Verificati</th></tr></thead><tbody>${pd.map(d => `<tr><td>${esc(d.dep || '(vuoto)')}</td><td class="r">${fe(d.vg)}</td><td class="r">${fe(d.vc)}</td><td class="r">${fd(d.vc - d.vg)}</td>${sf ? `<td class="r">${fe(d.vt)}</td>` : ''}<td class="r">${fi(d.fatti)} / ${fi(d.n)}</td></tr>`).join('')}
       <tr><td><b>Totale</b></td><td class="r"><b>${fe(tt.vg)}</b></td><td class="r"><b>${fe(tt.vc)}</b></td><td class="r"><b>${fd(tt.vc - tt.vg)}</b></td>${sf ? `<td class="r"><b>${fe(tt.vt)}</b></td>` : ''}<td class="r"><b>${fi(tt.fatti)} / ${fi(tt.n)}</b></td></tr></tbody></table></div>`;
@@ -735,7 +735,7 @@
         <div><b>${fi(c.ok)}</b><small>OK</small></div><div><b>${fi(dif.length)}</b><small>con giacenza da correggere</small></div>
         <div><b>${fi(c.nt - dif.filter(r => r.st === 'nt').length)}</b><small>non trovati già a 0 in G7</small></div><div><b>${fi(c.da)}</b><small>non verificati (restano come in G7)</small></div>
         <div><b>${fi(I.segn.length)}</b><small>segnalazioni (non vanno in G7)</small></div>
-        ${c.umCambiata.length ? `<div><b>${fi(c.umCambiata.length)}</b><small>con unità di misura cambiata (da correggere in G7 a mano)</small></div>` : ''}
+        ${c.umCambiata.length ? `<div><b>${fi(c.umCambiata.length)}</b><small>con unità di misura cambiata (da correggere in G7 prima di reimportare)</small></div>` : ''}
         ${sf ? `<div><b>${fi(nTrasf)}</b><small>trasformati in sfrido (${fi(nSf)} ${nSf === 1 ? 'sfrido creato' : 'sfridi creati'})</small></div>` : ''}</div>
       <h4 style="margin:4px 0 0">Totali per deposito</h4>${tabDep}
       ${dif.length ? `<h4 style="margin:4px 0 0">Differenze</h4><div class="diffbox"><table class="diff"><thead><tr><th>Dep.</th><th>Codice</th><th>Descrizione</th><th class="r">G7</th><th class="r">Contato</th><th class="r">Diff.</th><th>UM</th><th class="r">Diff. €</th>${sf ? '<th>Motivo</th><th>Sfridi creati</th>' : ''}</tr></thead><tbody>${righe}</tbody></table></div>
@@ -747,6 +747,7 @@
         ${resp ? `<button class="btn" id="rxG7" type="button">Scarica file per G7${chiuso ? '' : ' (provvisorio)'}</button>` : ''}
         ${resp && !chiuso ? '<button class="btn primary" id="rxChiudi" type="button">Chiudi inventario…</button>' : ''}
         <button class="btn ghost" data-close type="button">Chiudi finestra</button></div>
+      ${resp && c.umCambiata.length ? `<p class="calc" style="margin:0;color:var(--warn-text)"><b>Attenzione:</b> ${fi(c.umCambiata.length)} ${c.umCambiata.length === 1 ? 'articolo è stato contato' : 'articoli sono stati contati'} in un'altra unità di misura. Nel file per G7 c'è la quantità nella <b>nuova</b> unità: <b>prima di reimportare, cambia l'unità (e il costo) di quegli articoli in G7</b>, altrimenti G7 legge i numeri nella vecchia unità. L'elenco è nel foglio «Unità di misura da correggere».</p>` : ''}
       ${resp && !chiuso ? '<p class="calc" style="margin:0">Il file per G7 parte dal file originale e cambia solo la colonna Esistenza degli articoli con una giacenza diversa. Prima della chiusura è “provvisorio”: non reimportarlo in G7 finché l\'inventario è aperto. Il piano gratuito di Supabase non fa copie di sicurezza da solo: alla chiusura se ne salva una nell\'archivio, e con “Scarica copia di sicurezza” ne hai una sul tuo computer quando vuoi.</p>' : ''}`);
     $('rxDif').onclick = esportaDifferenze;
     if ($('rxSfr')) $('rxSfr').onclick = esportaSfridi;
@@ -841,7 +842,7 @@
     const wb = XLSX.utils.book_new();
     const sf = !!(I.store && I.store.conSfridi);
     const aoa = [['Deposito', 'Tipo articolo', 'Codice articolo', 'Descrizione', 'UM', 'Giacenza G7', 'Contato', 'Differenza', 'Costo un.', 'Valore G7', 'Valore contato', 'Differenza €', 'Stato', 'Contato da', 'Quando'].concat(sf ? ['Motivo', 'Sfridi creati'] : [])]
-      .concat(c.cambiano.map(r => [r.dep, r.tp, r.c, r.d, r.um, r.g7, r.q, Math.round((r.q - r.g7) * 1e6) / 1e6, costo(r) == null ? 'costo mancante' : costo(r), e2(valG7(r)), e2(valCont(r)), e2(valCont(r) - valG7(r)), STATI[r.st], r.by, quandoLungo(r.at)].concat(sf ? [motivoTxt(r), sfCodici(r)] : [])));
+      .concat(c.cambiano.map(r => [r.dep, r.tp, r.c, r.d, r.uc ? r.um + ' → ' + r.uc + ' (unità cambiata)' : r.um, r.g7, r.q, r.uc ? '' : Math.round((r.q - r.g7) * 1e6) / 1e6, costo(r) == null ? 'costo mancante' : costo(r), e2(valG7(r)), e2(valCont(r)), e2(valCont(r) - valG7(r)), STATI[r.st], r.by, quandoLungo(r.at)].concat(sf ? [motivoTxt(r), sfCodici(r)] : [])));
     XLSX.utils.book_append_sheet(wb, sheet(aoa, [10, 22, 18, 40, 6, 12, 10, 11, 12, 13, 14, 13, 14, 22, 18].concat(sf ? [22, 24] : [])), 'Differenze');
     foglioTotali(wb); foglioCosti(wb); foglioSfridi(wb); foglioUm(wb);
     if (I.segn.length) XLSX.utils.book_append_sheet(wb, sheet([['Codice', 'Descrizione', 'Quantità', 'UM', 'Deposito', 'Nota', 'Segnalato da', 'Quando']]

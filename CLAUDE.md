@@ -11,7 +11,7 @@ Il team Flowline non ha un background tecnico. Spiega sempre in italiano semplic
 - **Dati su Supabase**: l'app è la versione ufficiale e usa un progetto Supabase (indirizzo e chiave *publishable* in `config.js`: la chiave publishable è fatta per stare nella pagina; la `service_role` no, mai). Le modifiche allo schema vanno in un nuovo file `supabase/migrations/00N_….sql`, che il team esegue a mano nel SQL Editor (non abbiamo accesso diretto al database da qui).
 - Non mettere mai chiavi, password o dati reali del cliente nel repository. I file Excel veri del cliente vanno in `dati-locali/`, che è escluso da git.
 - Chi tocca il database deve provare anche i permessi per ruolo: l'operatore non deve poter fare le cose del responsabile, nemmeno chiamando direttamente il database.
-- Tieni aggiornati il `README.md` e `docs/GUIDA-UTENTE.md` quando cambia qualcosa per l'utente.
+- Tieni aggiornati il `README.md` e le guide `docs/GUIDA-OPERATORE.md` / `docs/GUIDA-RESPONSABILE.md` quando cambia qualcosa per l'utente.
 
 ## Moduli
 1. **Magazzino sfridi** (fatto): ricerca dello sfrido, prelievo intero o con avanzo, carico, rettifica, listino €/kg, export Excel.
