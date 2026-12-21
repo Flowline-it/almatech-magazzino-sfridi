@@ -93,6 +93,7 @@ node tools/test_inventario_coda.js
 | Database | `supabase/migrations/001_schema.sql` | Tabelle, permessi per ruolo, funzioni di prelievo/carico/rettifica |
 | Database inventario | `supabase/migrations/003_inventario.sql` | Tabelle `inventari`, `inventario_righe`, `inventario_segnalazioni`, funzione `cambia_costo`, archivio privato `inventari` e permessi. Si lancia dopo `001` |
 | Storico modifiche | `supabase/migrations/004_storico_modifiche.sql` | Tabella `storico_modifiche`, trigger e funzioni di ripristino (schermata nascosta). Si lancia dopo `003` |
+| Approvazione utenti | `supabase/migrations/007_approvazione_utenti.sql` | Colonna `bloccato` nei profili e regole: nessuno cambia il proprio ruolo o accesso, resta sempre almeno un responsabile attivo |
 | Dati iniziali | `supabase/seed/002_dati_iniziali.sql` | Gli stessi 22 materiali e 278 lotti, per Supabase |
 | Strumenti | `tools/` | Script Python usati per leggere i 25 Excel originali e generare i dati |
 | Guida operatori | `docs/GUIDA-UTENTE.md` | Istruzioni d'uso per chi lavora in magazzino |
@@ -102,7 +103,7 @@ node tools/test_inventario_coda.js
 - `materiali`: grado (es. POM-C), famiglia, peso specifico g/cm³, prezzo €/kg, flag “prezzo di esempio”.
 - `lotti`: codice (es. `TO-POM-012`), forma, grado, descrizione, misure in mm, pezzi, ubicazione, segnalazioni dall'import.
 - `movimenti`: storico di prelievi, carichi e rettifiche, con commessa, operatore e utente.
-- `profili`: un profilo per ogni utente, con ruolo e stato (attivo / in attesa).
+- `profili`: un profilo per ogni utente, con ruolo e stato: **in attesa** (appena creato), **attivo**, **bloccato** (rifiutato o con accesso tolto; colonna `bloccato`, da `007`).
 - `v_magazzino`: vista con peso e valore già calcolati, utile per report dal pannello Supabase.
 
 ### Regole
@@ -134,6 +135,7 @@ Servono un account [Supabase](https://supabase.com) e uno [Netlify](https://netl
 5. Storico modifiche: nuova query con tutto `supabase/migrations/004_storico_modifiche.sql` e **Run**.
 6. Permessi di accesso: nuova query con tutto `supabase/migrations/005_permessi_api.sql` e **Run** (i progetti Supabase nuovi non danno da soli l'accesso alle tabelle: senza questo file, dopo il login compare “permission denied”).
 7. Tempo reale e “tieni sveglio”: nuova query con tutto `supabase/migrations/006_ping_e_tempo_reale.sql` e **Run**.
+7 bis. Approvazione utenti: nuova query con tutto `supabase/migrations/007_approvazione_utenti.sql` e **Run** (questo si può rieseguire senza danni).
 8. Controllo: esegui `select count(*), sum(pezzi) from lotti;` → deve dare **278** e **580**.
 
 Esegui ogni file **una sola volta**: rieseguirlo darebbe errore perché le tabelle esistono già.
@@ -190,14 +192,20 @@ Per la prima conta bastano **due utenti provvisori**, con email e password scelt
    update profili set attivo = true, ruolo = 'responsabile', nome = 'Responsabile (prova)' where email = 'responsabile-prova@esempio.it';
    update profili set attivo = true, ruolo = 'operatore',    nome = 'Operatore (prova)'    where email = 'operatore-prova@esempio.it';
    ```
-3. **Sostituirli con le email vere del cliente**: crea i nuovi utenti come al punto 1 e attivali con lo stesso `update` (cambiando email e nome). Poi **Authentication → Users**: sul vecchio utente → **Delete user** (il profilo sparisce da solo) oppure, per tenerlo ma non farlo entrare, nella scheda *Utenti* dell'app premi **Disattiva**. Per cambiare una password: **Users** → i tre puntini → **Send password recovery** oppure, per impostarla subito, **Update user**.
+3. **Sostituirli con le email vere del cliente**: crea i nuovi utenti come al punto 1 e attivali con lo stesso `update` (cambiando email e nome). Poi **Authentication → Users**: sul vecchio utente → **Delete user** (il profilo sparisce da solo) oppure, per tenerlo ma non farlo entrare, nella sezione *Utenti* dell'app premi **Togli accesso**. Per cambiare una password: **Users** → i tre puntini → **Send password recovery** oppure, per impostarla subito, **Update user**.
 
 ### 8. Aggiungere altre persone
 
 1. Supabase → **Authentication** → **Users** → **Add user**:
    - **Create new user** con password (comoda per un PC o tablet di magazzino condiviso), oppure
    - **Send invitation**: la persona riceve un'email, entra dal link e poi imposta una password da **Account**.
-2. Il responsabile apre la scheda **Utenti** nella web app e preme **Attiva**. Lì può anche cambiare nome e ruolo.
+2. Il responsabile apre **Utenti e accessi** nella web app (dalla home; se c'è qualcuno in attesa la scheda è evidenziata). Se la persona non compare, preme **Aggiorna elenco**.
+3. Nella sezione **In attesa di approvazione**: scrive il nome, sceglie il ruolo (**Operatore** o **Responsabile**) e preme **Approva**. Oppure **Rifiuta**.
+4. Chi è in attesa vede “Account in attesa di approvazione”; la sua pagina controlla da sola ogni 20 secondi ed entra appena viene approvato.
+
+Dalla stessa sezione il responsabile cambia nome e ruolo degli attivi e, con **Togli accesso**, blocca chi non deve più entrare (conteggi e movimenti restano). Rifiutati e bloccati finiscono nell'elenco **Bloccati**, da cui si riattivano. Regole controllate dal database (`007`): nessuno può cambiare il proprio ruolo o togliersi l'accesso da solo, e resta sempre almeno un responsabile attivo. Dal SQL Editor (senza login) i profili si possono sempre sistemare a mano.
+
+Finché `007` non è stato eseguito l'approvazione funziona lo stesso, ma **Rifiuta** avvisa che manca l'aggiornamento del database.
 
 ---
 

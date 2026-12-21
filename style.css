@@ -599,3 +599,41 @@ html{scrollbar-color:var(--line-2) transparent}
 .invsync.wait{background:var(--warn-soft);color:var(--warn-text)}
 .invsync.off{background:var(--bad-soft);color:var(--bad-text)}
 .btn.prog{background:linear-gradient(90deg,var(--accent) var(--p,0%),var(--sunk) var(--p,0%));color:var(--fg)}
+
+/* utenti e accessi: schede al posto della tabella, comode anche dal telefono */
+.usr-head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.usr-head .intro{flex:1;min-width:240px}
+.ulists{display:grid;gap:22px}
+.ugroup{display:grid;gap:10px}
+.ugroup h2{font-size:15px;margin:0;display:flex;align-items:center;gap:8px;letter-spacing:-.01em}
+.ugroup summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+.ugroup summary::-webkit-details-marker{display:none}
+.ugroup summary::before{content:"›";font-size:20px;color:var(--muted);transition:transform 150ms ease}
+.ugroup[open] summary::before{transform:rotate(90deg)}
+.u-n{color:var(--muted);font-weight:500}
+.u-note,.u-empty{margin:0;color:var(--muted);font-size:14px}
+.u-empty{background:var(--surface);border:1px dashed var(--line-2);border-radius:var(--r-lg);padding:16px}
+.ucard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px 16px;display:grid;gap:12px}
+.ucard.wait{border-color:var(--warn);box-shadow:0 0 0 3px var(--warn-soft)}
+.ucard.off{opacity:.8}
+.u-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.u-id{display:grid;gap:2px;min-width:0}
+.u-id b{overflow-wrap:anywhere}
+.u-id small{color:var(--muted);font-size:13px}
+.u-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
+.u-act{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.useg{display:inline-flex;background:var(--sunk);border:1px solid var(--line-2);border-radius:12px;padding:3px;gap:3px;height:46px}
+.useg button{border:0;background:transparent;border-radius:9px;padding:0 14px;font-weight:600;font-size:14px;color:var(--muted);cursor:pointer}
+.useg button[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:var(--shadow-sm)}
+.useg button:disabled{cursor:default}
+.useg button:disabled:not([aria-pressed="true"]){opacity:.45}
+.usercard.attn{border-color:var(--warn);box-shadow:0 0 0 3px var(--warn-soft)}
+.usercard.attn small{color:var(--warn-text);font-weight:600}
+.howto summary{cursor:pointer;padding:14px 16px;font-weight:600}
+.howto ol{margin:0;padding:0 16px 16px 36px;display:grid;gap:6px;color:var(--fg);font-size:14px}
+@media (max-width:560px){
+  .u-form{grid-template-columns:1fr}
+  .useg{display:flex} .useg button{flex:1}
+  .u-act .btn{flex:1}
+  .usr-head .btn{width:100%}
+}

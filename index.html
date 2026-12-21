@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=202612201000">
+<link rel="stylesheet" href="style.css?v=202612211230">
 <style>html,body{margin:0}[hidden]{display:none!important}</style>
 <script>try{var t=localStorage.getItem('alm-tema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
@@ -92,7 +92,7 @@
       </div>
       <button class="usercard respOnly" type="button" data-go="U">
         <span class="sc-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-5.5"/></svg></span>
-        <span class="sc-txt"><b>Utenti e accessi</b><small id="homeU">Attiva le persone nuove e assegna i ruoli</small></span>
+        <span class="sc-txt"><b>Utenti e accessi</b><small id="homeU">Approva le persone nuove e assegna i ruoli</small></span>
         <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
       </button>
     </section>
@@ -201,16 +201,22 @@
     <!-- ===== Utenti (solo responsabile) ===== -->
     <section id="secU" class="section" hidden>
       <div class="pagehead">
-        <div class="ph-title"><h1>Utenti e accessi</h1><p class="ph-sub">Solo per il responsabile: attivazioni, nomi e ruoli</p></div>
+        <div class="ph-title"><h1>Utenti e accessi</h1><p class="ph-sub">Solo per il responsabile: approvazioni, nomi e ruoli</p></div>
       </div>
       <section id="p-usr" class="panel" hidden>
-        <p class="intro" id="usrHint">Chi entra per la prima volta resta in attesa finché non lo attivi qui. Per aggiungere una persona: Supabase → Authentication → Users → “Invite user” (vedi la guida nel README).</p>
-        <div class="card listcard">
-          <div class="tablebox"><table class="users">
-            <thead><tr><th>Email</th><th>Nome</th><th>Ruolo</th><th>Stato</th></tr></thead>
-            <tbody id="usrRows"></tbody>
-          </table></div>
+        <div class="usr-head">
+          <p class="intro" id="usrHint">Le persone nuove restano <b>in attesa</b> finché non le approvi qui: scegli il ruolo e premi <b>Approva</b>, oppure <b>Rifiuta</b>.</p>
+          <button class="btn small" type="button" id="usrReload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Aggiorna elenco</button>
         </div>
+        <div id="usrRows" class="ulists" aria-live="polite"></div>
+        <details class="card howto">
+          <summary>Come si aggiunge una persona nuova</summary>
+          <ol>
+            <li>Supabase → <b>Authentication</b> → <b>Users</b> → <b>Add user</b>.</li>
+            <li><b>Create new user</b>: email e password, spunta <b>Auto Confirm User</b> (comodo per un telefono o tablet di magazzino). Oppure <b>Send invitation</b>: la persona riceve un'email e sceglie lei la password.</li>
+            <li>Torna qui e premi <b>Aggiorna elenco</b>: la persona compare tra quelle <b>in attesa</b>. Scegli il ruolo e premi <b>Approva</b>.</li>
+          </ol>
+        </details>
       </section>
     </section>
   </main>
@@ -226,11 +232,11 @@
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script defer src="config.js?v=202612201000"></script>
-<script defer src="app.js?v=202612201000"></script>
-<script defer src="inventario-xlsx.js?v=202612201000"></script>
-<script defer src="inventario-peso.js?v=202612201000"></script>
-<script defer src="inventario-store.js?v=202612201000"></script>
-<script defer src="inventario.js?v=202612201000"></script>
+<script defer src="config.js?v=202612211230"></script>
+<script defer src="app.js?v=202612211230"></script>
+<script defer src="inventario-xlsx.js?v=202612211230"></script>
+<script defer src="inventario-peso.js?v=202612211230"></script>
+<script defer src="inventario-store.js?v=202612211230"></script>
+<script defer src="inventario.js?v=202612211230"></script>
 </body>
 </html>

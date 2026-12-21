@@ -19,6 +19,7 @@ const S = {
   sb: null, user: null, prof: null, resp: false,
   lots: [], mats: [], movs: [], users: [],
   loaded: false, channel: null, poll: null,
+  udraft: {}, // scelte non ancora salvate per chi è in attesa: {id: {nome, ruolo}}
 };
 
 /* ---------------- conversione dati database → app ---------------- */
@@ -89,6 +90,7 @@ function errMsg(e) {
   if (/Signups not allowed|User not found|otp_disabled/i.test(m)) return 'Questa email non è registrata. Chiedi al responsabile di invitarti.';
   if (/rate limit|too many/i.test(m)) return 'Troppi tentativi ravvicinati: aspetta qualche minuto e riprova.';
   if (/Failed to fetch|NetworkError|network/i.test(m)) return 'Connessione assente o instabile. Controlla la rete e riprova.';
+  if (/column .*bloccato|bloccato.* does not exist|schema cache/i.test(m)) return 'Manca l\'aggiornamento del database 007 (approvazione utenti): va eseguito nel SQL Editor di Supabase, vedi README.';
   if (/permission denied|row-level security|JWT/i.test(m)) return 'Il tuo utente non ha il permesso per questa operazione.';
   return m || 'Operazione non riuscita. Riprova.';
 }
@@ -109,10 +111,15 @@ async function loadMovs() {
   const {data, error} = await S.sb.from('movimenti').select('*').order('creato_il', {ascending: false}).limit(500);
   if (error) throw error; S.movs = data.map(mapMov);
 }
+const inAttesa = u => !u.attivo && !u.bloccato;
 async function loadUsers() {
   if (!S.resp) { S.users = []; return; }
   const {data, error} = await S.sb.from('profili').select('*').order('creato_il');
-  if (error) throw error; S.users = data;
+  if (error) throw error;
+  const prima = new Set(S.users.filter(inAttesa).map(u => u.id));
+  const nuovi = S.loaded ? data.filter(u => inAttesa(u) && !prima.has(u.id)) : [];
+  S.users = data; S.nuoviVisti = nuovi.length;
+  if (nuovi.length) toast(nuovi.length === 1 ? `Nuova persona in attesa di approvazione: ${nuovi[0].email}` : `${nuovi.length} persone nuove in attesa di approvazione`);
 }
 const loaders = {lotti: loadLots, materiali: loadMats, movimenti: loadMovs, profili: loadUsers};
 const pending = new Map();
@@ -171,7 +178,7 @@ function renderKPI() {
         <div class="kpi-f"><span>Prezzi reali inseriti</span><span><b>${veri}</b> / ${nMat} materiali</span></div></div></div>`;
   const open = S.lots.filter(aperti).length;
   $('chkCount').textContent = open || '';
-  const waiting = S.users.filter(u => !u.attivo).length;
+  const waiting = S.users.filter(inAttesa).length;
   $('usrCount').textContent = waiting || '';
   renderHomeA(act.length, kg, open, waiting);
 }
@@ -252,18 +259,47 @@ function renderChecks() {
       ${S.resp ? `<button class="btn small ${l.ok ? '' : 'primary'}" data-ok="${esc(l.c)}" type="button">${l.ok ? 'Verificato ✓' : 'Segna verificato'}</button>` : `<span class="tag ${l.ok ? 'ok' : 'warn'}">${l.ok ? 'verificato' : 'da verificare'}</span>`}
     </div>`).join('') : `<p class="calc">Nessuna riga da verificare.</p>`;
 }
+const RUOLI = {operatore: 'Operatore', responsabile: 'Responsabile'};
+const quando = d => d ? new Date(d).toLocaleString('it-IT', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : '';
+function ruoloSeg(id, ruolo, dis) {
+  return `<div class="useg" role="group" aria-label="Ruolo">${Object.entries(RUOLI).map(([k, n]) =>
+    `<button type="button" data-ruolo="${k}" data-uid="${esc(id)}" aria-pressed="${ruolo === k}" ${dis ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
+}
 function renderUsers() {
   if (!S.resp) return;
-  $('usrRows').innerHTML = S.users.map(u => {
+  const wait = S.users.filter(inAttesa).sort((a, b) => String(b.creato_il).localeCompare(String(a.creato_il)));
+  const act = S.users.filter(u => u.attivo);
+  const blk = S.users.filter(u => !u.attivo && u.bloccato);
+  const card = (u, body, actions, cls = '') => `<article class="ucard ${cls}">
+      <div class="u-top"><div class="u-id"><b>${esc(u.nome || u.email)}</b>${u.nome ? `<small>${esc(u.email)}</small>` : ''}</div>${body}</div>${actions}</article>`;
+  const waitHtml = wait.length ? wait.map(u => {
+    const d = S.udraft[u.id] || (S.udraft[u.id] = {nome: u.nome || '', ruolo: u.ruolo || 'operatore'});
+    return `<article class="ucard wait">
+      <div class="u-top"><div class="u-id"><b>${esc(u.email)}</b><small>Creato il ${esc(quando(u.creato_il))}</small></div><span class="tag warn">in attesa</span></div>
+      <div class="u-form">
+        <div class="field"><label for="wn-${esc(u.id)}">Nome</label><input id="wn-${esc(u.id)}" type="text" data-draft="${esc(u.id)}" value="${esc(d.nome)}" placeholder="Nome e cognome" autocomplete="off"></div>
+        <div class="field"><span class="lab">Ruolo</span>${ruoloSeg(u.id, d.ruolo, false)}</div>
+      </div>
+      <div class="u-act"><button class="btn ghost danger" type="button" data-rej="${esc(u.id)}">Rifiuta</button><button class="btn primary" type="button" data-ok="${esc(u.id)}">Approva</button></div>
+    </article>`;
+  }).join('') : `<p class="u-empty">Nessuna persona in attesa. Chi viene creato su Supabase compare qui: se non lo vedi, premi <b>Aggiorna elenco</b>.</p>`;
+  const actHtml = act.map(u => {
     const me = u.id === S.user.id;
-    return `<tr>
-      <td>${esc(u.email)}${me ? ' <span class="tag acc">tu</span>' : ''}</td>
-      <td><input type="text" id="un-${esc(u.id)}" data-uid="${esc(u.id)}" data-k="nome" value="${esc(u.nome)}" aria-label="Nome ${esc(u.email)}"></td>
-      <td><select id="ur-${esc(u.id)}" data-uid="${esc(u.id)}" data-k="ruolo" ${me ? 'disabled' : ''} aria-label="Ruolo ${esc(u.email)}">
-        <option value="operatore" ${u.ruolo === 'operatore' ? 'selected' : ''}>Operatore</option>
-        <option value="responsabile" ${u.ruolo === 'responsabile' ? 'selected' : ''}>Responsabile</option></select></td>
-      <td>${me ? '<span class="tag ok">attivo</span>' : `<button class="btn small ${u.attivo ? '' : 'primary'}" data-act="${esc(u.id)}" type="button">${u.attivo ? 'Disattiva' : 'Attiva'}</button> ${u.attivo ? '' : '<span class="tag warn">in attesa</span>'}`}</td></tr>`;
+    return `<article class="ucard">
+      <div class="u-top"><div class="u-id"><b>${esc(u.email)}</b>${me ? '<small>sei tu</small>' : ''}</div><span class="tag ok">attivo</span></div>
+      <div class="u-form">
+        <div class="field"><label for="un-${esc(u.id)}">Nome</label><input id="un-${esc(u.id)}" type="text" data-uid="${esc(u.id)}" data-k="nome" value="${esc(u.nome)}" autocomplete="off"></div>
+        <div class="field"><span class="lab">Ruolo</span>${ruoloSeg(u.id, u.ruolo, me)}</div>
+      </div>
+      ${me ? '' : `<div class="u-act"><button class="btn ghost danger" type="button" data-block="${esc(u.id)}">Togli accesso</button></div>`}
+    </article>`;
   }).join('');
+  const blkHtml = blk.map(u => card(u, '<span class="tag bad">bloccato</span>',
+    `<div class="u-act"><button class="btn" type="button" data-ok="${esc(u.id)}">Riattiva come ${esc((RUOLI[u.ruolo] || 'Operatore').toLowerCase())}</button></div>`, 'off')).join('');
+  $('usrRows').innerHTML = `
+    <section class="ugroup"><h2>In attesa di approvazione ${wait.length ? `<span class="count">${wait.length}</span>` : ''}</h2>${waitHtml}</section>
+    <section class="ugroup"><h2>Attivi <span class="u-n">${act.length}</span></h2>${actHtml}</section>
+    ${blk.length ? `<details class="ugroup"><summary><h2>Bloccati <span class="u-n">${blk.length}</span></h2></summary><p class="u-note">Persone rifiutate o a cui hai tolto l'accesso: non possono entrare. Si possono riattivare.</p>${blkHtml}</details>` : ''}`;
 }
 function fillGradeSelect() {
   const sel = $('fGrado'), cur = sel.value;
@@ -278,7 +314,7 @@ function renderAll() {
     const busy = el => el.contains(document.activeElement);
     renderKPI(); renderRows(); renderMovs(); renderChecks(); fillGradeSelect();
     if (!busy($('matRows'))) renderMats();
-    if (!busy($('usrRows'))) renderUsers();
+    if (!(busy($('usrRows')) && document.activeElement.tagName === 'INPUT')) renderUsers(); // non cancellare un nome mentre lo si scrive
   });
 }
 
@@ -558,6 +594,7 @@ function go(sec, tab) {
   const voluto = sec === 'home' ? '' : SEZ[sec].hash + (SEZ[sec].schede.length > 1 && attiva !== SEZ[sec].schede[0] ? '/' + attiva : '');
   if (location.hash !== voluto) { try { history[cambiaSez ? 'pushState' : 'replaceState'](null, '', voluto || location.pathname + location.search); } catch (e) { /* pagina dentro un riquadro che non permette di cambiare indirizzo */ } }
   if (sec === 'B' && window.Inventario) window.Inventario.apri();
+  if (sec === 'U' && cambiaSez && S.loaded) refresh('profili');
   if (sec === 'home') renderHomeB();
   if (cambiaSez) scrollTo(0, 0);
 }
@@ -572,7 +609,8 @@ function renderHomeA(lotti, kg, open, waiting) {
   $('homeA').innerHTML = `<span class="sc-stat"><b>${nf0.format(lotti)}</b><small>lotti</small></span>
     <span class="sc-stat"><b>${nf0.format(kg)}</b><small>kg a magazzino</small></span>
     <span class="sc-stat${open ? ' hl' : ''}"><b>${open}</b><small>da verificare</small></span>`;
-  $('homeU').textContent = waiting ? `${waiting} ${waiting === 1 ? 'persona in attesa' : 'persone in attesa'} di attivazione` : 'Attiva le persone nuove e assegna i ruoli';
+  document.querySelector('.usercard').classList.toggle('attn', !!waiting);
+  $('homeU').textContent = waiting ? `${waiting} ${waiting === 1 ? 'persona in attesa' : 'persone in attesa'} di approvazione` : 'Approva le persone nuove e assegna i ruoli';
   const nome = (S.prof && S.prof.nome) || '';
   $('homeDate').textContent = new Date().toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'}) + (nome ? ' · ' + nome : '');
 }
@@ -632,19 +670,52 @@ $('matRows').addEventListener('change', async e => {
   if (error || !data.length) toast(errMsg(error || {message: 'permission denied'})); else toast(`${m.g} aggiornato`);
   refresh('materiali');
 });
+$('usrRows').addEventListener('input', e => {
+  const id = e.target.dataset.draft; if (!id) return;
+  (S.udraft[id] = S.udraft[id] || {ruolo: 'operatore'}).nome = e.target.value;
+});
 $('usrRows').addEventListener('change', async e => {
-  const uid = e.target.dataset.uid; if (!uid) return;
+  const uid = e.target.dataset.uid; if (!uid || !e.target.dataset.k) return;
   const {data, error} = await S.sb.from('profili').update({[e.target.dataset.k]: e.target.value.trim()}).eq('id', uid).select('id');
   if (error || !data.length) toast(errMsg(error || {message: 'permission denied'})); else toast('Utente aggiornato');
   refresh('profili');
 });
+const conBloccato = () => S.users.some(u => 'bloccato' in u); // false finché non si esegue la migrazione 007
+async function salvaUtente(u, patch, msg, btn) {
+  if (!conBloccato()) delete patch.bloccato;
+  if (btn) btn.disabled = true;
+  const {data, error} = await S.sb.from('profili').update(patch).eq('id', u.id).select('id');
+  if (error || !data.length) { toast(errMsg(error || {message: 'permission denied'})); if (btn) btn.disabled = false; }
+  else { toast(msg); delete S.udraft[u.id]; }
+  await refresh('profili');
+}
+function confermaBlocco(u, rifiuto) {
+  if (rifiuto && !conBloccato()) { toast(errMsg({message: 'column bloccato does not exist'})); return; } // senza 007 "rifiutato" e "in attesa" sono la stessa cosa
+  openModal(`<h3>${rifiuto ? 'Rifiutare' : 'Togliere l\'accesso a'} ${esc(u.nome || u.email)}?</h3>
+    <p class="calc" style="margin:0">${rifiuto ? 'La persona non potrà entrare nell\'app.' : 'Non potrà più entrare nell\'app; i conteggi e i movimenti che ha registrato restano.'} Finisce tra i <b>Bloccati</b>, da dove la puoi riattivare quando vuoi.</p>
+    <div class="actions"><button class="btn ghost" type="button" data-close>Annulla</button><button class="btn primary" type="button" id="uBlk">${rifiuto ? 'Rifiuta' : 'Togli accesso'}</button></div>`);
+  $('uBlk').onclick = async () => { closeModal(); await salvaUtente(u, {attivo: false, bloccato: true}, rifiuto ? `${u.email} rifiutato` : `Accesso tolto a ${u.email}`); };
+}
 $('usrRows').addEventListener('click', async e => {
-  const b = e.target.closest('[data-act]'); if (!b) return; const u = S.users.find(x => x.id === b.dataset.act); if (!u) return;
-  b.disabled = true;
-  const {data, error} = await S.sb.from('profili').update({attivo: !u.attivo}).eq('id', u.id).select('id');
-  if (error || !data.length) toast(errMsg(error || {message: 'permission denied'})); else toast(`${u.email} ${u.attivo ? 'disattivato' : 'attivato'}`);
-  refresh('profili');
+  const t = e.target.closest('button'); if (!t) return;
+  const u = S.users.find(x => x.id === (t.dataset.ok || t.dataset.rej || t.dataset.block || t.dataset.uid)); if (!u) return;
+  if (t.dataset.ruolo) {
+    if (t.getAttribute('aria-pressed') === 'true') return;
+    if (inAttesa(u)) { (S.udraft[u.id] = S.udraft[u.id] || {nome: u.nome || ''}).ruolo = t.dataset.ruolo; renderUsers(); return; }
+    await salvaUtente(u, {ruolo: t.dataset.ruolo}, `${u.email} ora è ${RUOLI[t.dataset.ruolo].toLowerCase()}`);
+  } else if (t.dataset.ok) {
+    const d = S.udraft[u.id] || {}, ruolo = inAttesa(u) ? (d.ruolo || 'operatore') : u.ruolo;
+    const patch = {attivo: true, bloccato: false, ruolo};
+    if (inAttesa(u) && (d.nome || '').trim()) patch.nome = d.nome.trim();
+    await salvaUtente(u, patch, `Approvato: ${u.email} può entrare come ${RUOLI[ruolo].toLowerCase()}`, t);
+  } else if (t.dataset.rej) confermaBlocco(u, true);
+  else if (t.dataset.block) confermaBlocco(u, false);
 });
+$('usrReload').onclick = async () => {
+  const b = $('usrReload'); b.disabled = true; S.nuoviVisti = 0;
+  await refresh('profili'); b.disabled = false;
+  if (!S.nuoviVisti) toast('Elenco aggiornato: nessuna persona nuova');
+};
 $('btnLoad').onclick = loadModal;
 $('btnExport').onclick = exportAll;
 $('btnTemplate').onclick = exportTemplate;
@@ -708,12 +779,21 @@ async function enter(session) {
   const {data: prof, error} = await S.sb.from('profili').select('*').eq('id', S.user.id).maybeSingle();
   if (error) { gate('Errore di collegamento', errMsg(error)); sync('off', 'Non collegato'); return; }
   if (!prof || !prof.attivo) {
-    sync('off', 'Accesso in attesa');
-    gate('Account in attesa di attivazione', `Sei entrato come ${S.user.email}. Il responsabile del magazzino deve attivare il tuo utente dalla scheda “Utenti”: poi ricarica questa pagina.`,
+    const bloccato = !!(prof && prof.bloccato);
+    sync('off', bloccato ? 'Accesso non autorizzato' : 'Accesso in attesa');
+    gate(bloccato ? 'Accesso non autorizzato' : 'Account in attesa di approvazione',
+      bloccato ? `Sei entrato come ${S.user.email}, ma questo utente non è abilitato. Se pensi sia un errore, parlane con il responsabile del magazzino.`
+        : `Sei entrato come ${S.user.email}. Il responsabile del magazzino deve approvarti dalla sezione “Utenti”. Questa pagina controlla da sola ogni 20 secondi: appena vieni approvato, entri.`,
       `<div class="actions" style="justify-content:flex-start"><button class="btn" type="button" onclick="location.reload()">Ricarica</button><button class="btn ghost" type="button" id="gOut">Esci</button></div>`);
     $('gOut').onclick = () => S.sb.auth.signOut();
+    clearInterval(S.attesa);
+    if (!bloccato) S.attesa = setInterval(async () => {
+      const {data} = await S.sb.from('profili').select('attivo').eq('id', S.user.id).maybeSingle();
+      if (data && data.attivo) { clearInterval(S.attesa); enter(session); }
+    }, 20000);
     return;
   }
+  clearInterval(S.attesa);
   S.prof = prof; S.resp = prof.ruolo === 'responsabile';
   document.body.classList.toggle('resp', S.resp);
   $('whoName').textContent = prof.nome || S.user.email;
@@ -726,7 +806,7 @@ async function enter(session) {
   { const [sz, tb] = secDaHash(); NAV.sec = null; go(sz, tb); }
 }
 function leave() {
-  stopLive();
+  stopLive(); clearInterval(S.attesa);
   Object.assign(S, {user: null, prof: null, resp: false, lots: [], mats: [], movs: [], users: [], loaded: false});
   document.body.classList.remove('resp');
   closeModal();
