@@ -94,6 +94,7 @@ node tools/test_inventario_coda.js
 | Database inventario | `supabase/migrations/003_inventario.sql` | Tabelle `inventari`, `inventario_righe`, `inventario_segnalazioni`, funzione `cambia_costo`, archivio privato `inventari` e permessi. Si lancia dopo `001` |
 | Storico modifiche | `supabase/migrations/004_storico_modifiche.sql` | Tabella `storico_modifiche`, trigger e funzioni di ripristino (schermata nascosta). Si lancia dopo `003` |
 | Approvazione utenti | `supabase/migrations/007_approvazione_utenti.sql` | Colonna `bloccato` nei profili e regole: nessuno cambia il proprio ruolo o accesso, resta sempre almeno un responsabile attivo |
+| Gestione utenti dall'app | `supabase/migrations/008_gestione_utenti_da_app.sql` | Quattro funzioni riservate al responsabile attivo: `crea_utente`, `cambia_email_utente`, `cambia_password_utente`, `elimina_utente`. Un operatore che le chiama a mano riceve un errore |
 | Dati iniziali | `supabase/seed/002_dati_iniziali.sql` | Gli stessi 22 materiali e 278 lotti, per Supabase |
 | Strumenti | `tools/` | Script Python usati per leggere i 25 Excel originali e generare i dati |
 | Guida operatori | `docs/GUIDA-UTENTE.md` | Istruzioni d'uso per chi lavora in magazzino |
@@ -136,6 +137,7 @@ Servono un account [Supabase](https://supabase.com) e uno [Netlify](https://netl
 6. Permessi di accesso: nuova query con tutto `supabase/migrations/005_permessi_api.sql` e **Run** (i progetti Supabase nuovi non danno da soli l'accesso alle tabelle: senza questo file, dopo il login compare “permission denied”).
 7. Tempo reale e “tieni sveglio”: nuova query con tutto `supabase/migrations/006_ping_e_tempo_reale.sql` e **Run**.
 7 bis. Approvazione utenti: nuova query con tutto `supabase/migrations/007_approvazione_utenti.sql` e **Run** (questo si può rieseguire senza danni).
+7 ter. Gestione utenti dall'app: nuova query con tutto `supabase/migrations/008_gestione_utenti_da_app.sql` e **Run** (si può rieseguire senza danni). **Si fa una volta sola**: dopo, il responsabile aggiunge, modifica ed elimina le persone dall'app, senza più toccare Supabase.
 8. Controllo: esegui `select count(*), sum(pezzi) from lotti;` → deve dare **278** e **580**.
 
 Esegui ogni file **una sola volta**: rieseguirlo darebbe errore perché le tabelle esistono già.
@@ -195,6 +197,10 @@ Per la prima conta bastano **due utenti provvisori**, con email e password scelt
 3. **Sostituirli con le email vere del cliente**: crea i nuovi utenti come al punto 1 e attivali con lo stesso `update` (cambiando email e nome). Poi **Authentication → Users**: sul vecchio utente → **Delete user** (il profilo sparisce da solo) oppure, per tenerlo ma non farlo entrare, nella sezione *Utenti* dell'app premi **Togli accesso**. Per cambiare una password: **Users** → i tre puntini → **Send password recovery** oppure, per impostarla subito, **Update user**.
 
 ### 8. Aggiungere altre persone
+
+**Dall'app (consigliato, richiede la migrazione `008`):** il responsabile apre **Utenti e accessi** → **Aggiungi persona**, scrive email e nome, sceglie il ruolo e usa la password proposta (o la scrive lui, almeno 8 caratteri). La persona è subito attiva. L'app mostra email e password una sola volta, con il pulsante **Copia**, da comunicare alla persona. Su ogni persona ci sono anche **Email e password** (cambia l'email di accesso e/o imposta una nuova password; se non è la propria, la persona viene scollegata e deve rientrare) ed **Elimina** (cancella il login; movimenti e conteggi già registrati restano). Non si può eliminare sé stessi.
+
+**Da Supabase (alternativa, o se la `008` non c'è ancora):**
 
 1. Supabase → **Authentication** → **Users** → **Add user**:
    - **Create new user** con password (comoda per un PC o tablet di magazzino condiviso), oppure

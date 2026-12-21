@@ -90,6 +90,7 @@ function errMsg(e) {
   if (/Signups not allowed|User not found|otp_disabled/i.test(m)) return 'Questa email non è registrata. Chiedi al responsabile di invitarti.';
   if (/rate limit|too many/i.test(m)) return 'Troppi tentativi ravvicinati: aspetta qualche minuto e riprova.';
   if (/Failed to fetch|NetworkError|network/i.test(m)) return 'Connessione assente o instabile. Controlla la rete e riprova.';
+  if (/Could not find the function|crea_utente|cambia_email_utente|cambia_password_utente|elimina_utente/i.test(m) && /function|find/i.test(m)) return 'Manca l\'aggiornamento del database 008 (gestione utenti dall\'app): va eseguito una volta nel SQL Editor di Supabase, vedi README.';
   if (/column .*bloccato|bloccato.* does not exist|schema cache/i.test(m)) return 'Manca l\'aggiornamento del database 007 (approvazione utenti): va eseguito nel SQL Editor di Supabase, vedi README.';
   if (/permission denied|row-level security|JWT/i.test(m)) return 'Il tuo utente non ha il permesso per questa operazione.';
   return m || 'Operazione non riuscita. Riprova.';
@@ -265,6 +266,7 @@ function ruoloSeg(id, ruolo, dis) {
   return `<div class="useg" role="group" aria-label="Ruolo">${Object.entries(RUOLI).map(([k, n]) =>
     `<button type="button" data-ruolo="${k}" data-uid="${esc(id)}" aria-pressed="${ruolo === k}" ${dis ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
 }
+const azioniUtente = (u, me, extra = '') => `<div class="u-act">${extra}<button class="btn small" type="button" data-cred="${esc(u.id)}">Email e password</button>${me ? '' : `<button class="btn small ghost danger" type="button" data-del="${esc(u.id)}">Elimina</button>`}</div>`;
 function renderUsers() {
   if (!S.resp) return;
   const wait = S.users.filter(inAttesa).sort((a, b) => String(b.creato_il).localeCompare(String(a.creato_il)));
@@ -281,8 +283,9 @@ function renderUsers() {
         <div class="field"><span class="lab">Ruolo</span>${ruoloSeg(u.id, d.ruolo, false)}</div>
       </div>
       <div class="u-act"><button class="btn ghost danger" type="button" data-rej="${esc(u.id)}">Rifiuta</button><button class="btn primary" type="button" data-ok="${esc(u.id)}">Approva</button></div>
+      ${azioniUtente(u, false)}
     </article>`;
-  }).join('') : `<p class="u-empty">Nessuna persona in attesa. Chi viene creato su Supabase compare qui: se non lo vedi, premi <b>Aggiorna elenco</b>.</p>`;
+  }).join('') : `<p class="u-empty">Nessuna persona in attesa. Per far entrare qualcuno premi <b>Aggiungi persona</b>.</p>`;
   const actHtml = act.map(u => {
     const me = u.id === S.user.id;
     return `<article class="ucard">
@@ -291,11 +294,11 @@ function renderUsers() {
         <div class="field"><label for="un-${esc(u.id)}">Nome</label><input id="un-${esc(u.id)}" type="text" data-uid="${esc(u.id)}" data-k="nome" value="${esc(u.nome)}" autocomplete="off"></div>
         <div class="field"><span class="lab">Ruolo</span>${ruoloSeg(u.id, u.ruolo, me)}</div>
       </div>
-      ${me ? '' : `<div class="u-act"><button class="btn ghost danger" type="button" data-block="${esc(u.id)}">Togli accesso</button></div>`}
+      ${azioniUtente(u, me, me ? '' : `<button class="btn small ghost danger" type="button" data-block="${esc(u.id)}">Togli accesso</button>`)}
     </article>`;
   }).join('');
   const blkHtml = blk.map(u => card(u, '<span class="tag bad">bloccato</span>',
-    `<div class="u-act"><button class="btn" type="button" data-ok="${esc(u.id)}">Riattiva come ${esc((RUOLI[u.ruolo] || 'Operatore').toLowerCase())}</button></div>`, 'off')).join('');
+    azioniUtente(u, false, `<button class="btn small" type="button" data-ok="${esc(u.id)}">Riattiva come ${esc((RUOLI[u.ruolo] || 'Operatore').toLowerCase())}</button>`), 'off')).join('');
   $('usrRows').innerHTML = `
     <section class="ugroup"><h2>In attesa di approvazione ${wait.length ? `<span class="count">${wait.length}</span>` : ''}</h2>${waitHtml}</section>
     <section class="ugroup"><h2>Attivi <span class="u-n">${act.length}</span></h2>${actHtml}</section>
@@ -698,7 +701,9 @@ function confermaBlocco(u, rifiuto) {
 }
 $('usrRows').addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
-  const u = S.users.find(x => x.id === (t.dataset.ok || t.dataset.rej || t.dataset.block || t.dataset.uid)); if (!u) return;
+  const u = S.users.find(x => x.id === (t.dataset.ok || t.dataset.rej || t.dataset.block || t.dataset.uid || t.dataset.cred || t.dataset.del)); if (!u) return;
+  if (t.dataset.cred) { credenzialiModal(u); return; }
+  if (t.dataset.del) { eliminaModal(u); return; }
   if (t.dataset.ruolo) {
     if (t.getAttribute('aria-pressed') === 'true') return;
     if (inAttesa(u)) { (S.udraft[u.id] = S.udraft[u.id] || {nome: u.nome || ''}).ruolo = t.dataset.ruolo; renderUsers(); return; }
@@ -711,6 +716,94 @@ $('usrRows').addEventListener('click', async e => {
   } else if (t.dataset.rej) confermaBlocco(u, true);
   else if (t.dataset.block) confermaBlocco(u, false);
 });
+/* ---- aggiungere, cambiare email/password, eliminare (funzioni del database 008, solo responsabile) ---- */
+function generaPassword() {
+  const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = new Uint32Array(10);
+  crypto.getRandomValues(r); return Array.from(r, n => abc[n % abc.length]).join('');
+}
+const campoPwd = (id, lab) => `<div class="field wide"><label for="${id}">${lab}</label>
+  <div class="pwdrow"><input id="${id}" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="8"><button class="btn small" type="button" data-gen="${id}">Genera</button></div></div>`;
+function collegaGenera() {
+  modal.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => { const i = $(b.dataset.gen); i.value = generaPassword(); i.focus(); });
+}
+function credenzialiFinali(titolo, email, pwd, nota) {
+  const testo = `Email: ${email}\nPassword: ${pwd}`;
+  openModal(`<h3>${esc(titolo)}</h3>
+    <p class="calc" style="margin:0">${esc(nota)} <b>La password non verrà più mostrata</b>: copiala e comunicala alla persona (poi potrà cambiarla da “Il tuo account”).</p>
+    <div class="lotcard"><span class="calc">Email</span><b>${esc(email)}</b><span class="calc">Password</span><b class="mono">${esc(pwd)}</b></div>
+    <div class="actions"><button class="btn" type="button" id="cpCopy">Copia email e password</button><button class="btn primary" type="button" data-close>Fatto</button></div>`);
+  $('cpCopy').onclick = async () => { try { await navigator.clipboard.writeText(testo); toast('Copiato'); } catch { toast('Non riesco a copiare: selezionali a mano'); } };
+}
+function aggiungiModal() {
+  let ruolo = 'operatore';
+  openModal(`<h3>Aggiungi una persona</h3>
+    <p class="calc" style="margin:0">Crea il login e lo attiva subito: la persona può entrare con questa email e password.</p>
+    <div class="fields">
+      <div class="field wide"><label for="nuEmail">Email</label><input id="nuEmail" type="email" autocomplete="off" autocapitalize="off" placeholder="nome@azienda.it"></div>
+      <div class="field wide"><label for="nuNome">Nome e cognome</label><input id="nuNome" type="text" autocomplete="off" placeholder="(facoltativo)"></div>
+      ${campoPwd('nuPwd', 'Password (almeno 8 caratteri)')}
+      <div class="field"><span class="lab">Ruolo</span><div class="useg" id="nuRuolo" role="group" aria-label="Ruolo">${Object.entries(RUOLI).map(([k, n]) => `<button type="button" data-r="${k}" aria-pressed="${k === ruolo}">${n}</button>`).join('')}</div></div>
+    </div>
+    <div class="err" id="nuErr"></div>
+    <div class="actions"><button class="btn ghost" type="button" data-close>Annulla</button><button class="btn primary" type="button" id="nuOk">Crea persona</button></div>`);
+  collegaGenera(); $('nuPwd').value = generaPassword();
+  $('nuRuolo').onclick = e => { const b = e.target.closest('button'); if (!b) return; ruolo = b.dataset.r; $('nuRuolo').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); };
+  $('nuOk').onclick = async () => {
+    const email = $('nuEmail').value.trim(), pwd = $('nuPwd').value, nome = $('nuNome').value.trim(), b = $('nuOk');
+    $('nuErr').textContent = '';
+    if (!email) { $('nuErr').textContent = 'Scrivi l\'email.'; return; }
+    if (pwd.length < 8) { $('nuErr').textContent = 'La password deve avere almeno 8 caratteri.'; return; }
+    b.disabled = true;
+    const {error} = await S.sb.rpc('crea_utente', {p_email: email, p_password: pwd, p_nome: nome, p_ruolo: ruolo});
+    if (error) { $('nuErr').textContent = errMsg(error); b.disabled = false; return; }
+    refresh('profili');
+    credenzialiFinali('Persona creata', email.toLowerCase(), pwd, `${nome || email} può entrare come ${RUOLI[ruolo].toLowerCase()}.`);
+  };
+}
+function credenzialiModal(u) {
+  const me = u.id === S.user.id;
+  openModal(`<h3>Email e password · ${esc(u.nome || u.email)}</h3>
+    <div class="fields">
+      <div class="field wide"><label for="crEmail">Email di accesso</label><input id="crEmail" type="email" autocomplete="off" autocapitalize="off" value="${esc(u.email)}"></div>
+      ${campoPwd('crPwd', 'Nuova password (lascia vuoto per non cambiarla)')}
+    </div>
+    <p class="calc" style="margin:0">${me ? 'Stai cambiando i tuoi dati di accesso.' : 'Se cambi la password, la persona viene scollegata da dove è già entrata e deve rientrare con quella nuova.'}</p>
+    <div class="err" id="crErr"></div>
+    <div class="actions"><button class="btn ghost" type="button" data-close>Annulla</button><button class="btn primary" type="button" id="crOk">Salva</button></div>`);
+  collegaGenera();
+  $('crOk').onclick = async () => {
+    const email = $('crEmail').value.trim().toLowerCase(), pwd = $('crPwd').value, b = $('crOk');
+    $('crErr').textContent = '';
+    const camb = email !== u.email, conPwd = pwd !== '';
+    if (!camb && !conPwd) { closeModal(); return; }
+    if (conPwd && pwd.length < 8) { $('crErr').textContent = 'La password deve avere almeno 8 caratteri.'; return; }
+    b.disabled = true;
+    if (camb) {
+      const {error} = await S.sb.rpc('cambia_email_utente', {p_id: u.id, p_email: email});
+      if (error) { $('crErr').textContent = errMsg(error); b.disabled = false; return; }
+    }
+    if (conPwd) {
+      const {error} = await S.sb.rpc('cambia_password_utente', {p_id: u.id, p_password: pwd});
+      if (error) { $('crErr').textContent = (camb ? 'L\'email è cambiata, ma la password no: ' : '') + errMsg(error); b.disabled = false; if (camb) refresh('profili'); return; }
+    }
+    refresh('profili');
+    if (conPwd) credenzialiFinali('Dati di accesso aggiornati', email, pwd, 'Nuova password impostata.');
+    else { closeModal(); toast('Email aggiornata'); }
+  };
+}
+function eliminaModal(u) {
+  openModal(`<h3>Eliminare ${esc(u.nome || u.email)}?</h3>
+    <p class="calc" style="margin:0">Il login viene cancellato e la persona non potrà più entrare. I movimenti e i conteggi che ha registrato <b>restano</b>. Non si può annullare: se vuoi solo impedirle l'accesso, usa <b>Togli accesso</b> (si può riattivare).</p>
+    <div class="err" id="elErr"></div>
+    <div class="actions"><button class="btn ghost" type="button" data-close>Annulla</button><button class="btn danger" type="button" id="elOk">Elimina definitivamente</button></div>`);
+  $('elOk').onclick = async () => {
+    const b = $('elOk'); b.disabled = true;
+    const {error} = await S.sb.rpc('elimina_utente', {p_id: u.id});
+    if (error) { $('elErr').textContent = errMsg(error); b.disabled = false; return; }
+    closeModal(); toast(`${u.email} eliminato`); delete S.udraft[u.id]; refresh('profili');
+  };
+}
+$('usrAdd').onclick = aggiungiModal;
 $('usrReload').onclick = async () => {
   const b = $('usrReload'); b.disabled = true; S.nuoviVisti = 0;
   await refresh('profili'); b.disabled = false;

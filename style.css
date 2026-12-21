@@ -637,3 +637,9 @@ html{scrollbar-color:var(--line-2) transparent}
   .u-act .btn{flex:1}
   .usr-head .btn{width:100%}
 }
+
+/* Utenti: campo password con pulsante "Genera" */
+.pwdrow{display:flex;gap:8px;align-items:center}
+.pwdrow input{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.field.wide .pwdrow input{width:auto}
+.modal .lotcard{display:grid;gap:2px}
