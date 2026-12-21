@@ -21,6 +21,7 @@
      Se la 009 non è ancora stata eseguita nel database l'app lavora come prima (senza "Crea sfrido"). */
   const COLONNE_BASE = 'id, inventario_id, riga_excel, deposito, codice, descrizione, um, esistenza_g7, costo_un_g7, costo_un, valore_g7, ubicazione, tipo_articolo, ultima_data_acq, ultimo_fornitore, quantita_contata, stato, contato_da, contato_il, costo_corretto_da, costo_corretto_il, versione';
   const COLONNE_SFRIDI = COLONNE_BASE + ', motivo_differenza, pezzi_tagliati';
+  const COLONNE_UM = COLONNE_SFRIDI + ', um_contata';      // con la migrazione 010 (unità di misura contata)
   const COLONNE_LOTTI = 'codice, forma, grado, descrizione, spessore, larghezza, diam_est, diam_int, lunghezza, pezzi, ubicazione, origine_riga_id, origine_codice, origine_deposito, costo_quota_g7, origine_creato_da, creato_il';
   const num = x => x == null ? null : Number(x);
 
@@ -34,7 +35,7 @@
         cc: cu !== cg ? cu : null, cc_da: r.costo_corretto_da || '', cc_il: r.costo_corretto_il || '',
         ub: r.ubicazione, tp: r.tipo_articolo, da: r.ultima_data_acq || '', fo: r.ultimo_fornitore, dep: r.deposito,
         st: ST_APP[r.stato] || 'da', q: num(r.quantita_contata), by: r.contato_da || '', at: r.contato_il || '', ver: r.versione,
-        rid: r.id, mt: r.motivo_differenza || '', pt: num(r.pezzi_tagliati)};
+        rid: r.id, mt: r.motivo_differenza || '', pt: num(r.pezzi_tagliati), uc: r.um_contata || ''};
     };
     /* uno sfrido creato dall'inventario (riga della tabella lotti) → forma usata dall'app (f, g, sp, la, de, di, lu come nel magazzino sfridi) */
     const sfridoDaDb = r => ({cod: r.codice, f: r.forma, g: r.grado, nome: r.descrizione, sp: num(r.spessore), la: num(r.larghezza), de: num(r.diam_est), di: num(r.diam_int), lu: num(r.lunghezza),
@@ -45,12 +46,15 @@
       contate: r.contate ?? 0, chiuso_il: r.chiuso_il, chiuso_da: r.chiuso_da_nome, riepilogo: r.riepilogo, file_originale: r.file_originale});
 
     let conSfridi = true;    // false se nel database manca la migrazione 009
+    let conUm = true;        // false se nel database manca la migrazione 010
     async function tutte(id) {
       const out = [];
       for (let from = 0; ; from += PAGINA) {
-        let {data, error} = await sb.from('inventario_righe').select(conSfridi ? COLONNE_SFRIDI : COLONNE_BASE).eq('inventario_id', id).order('riga_excel').range(from, from + PAGINA - 1);
-        if (error && conSfridi && /motivo_differenza|pezzi_tagliati|does not exist|schema cache/i.test(String(error.message || ''))) {
-          conSfridi = false; out.length = 0; from = -PAGINA; continue;      // database senza la 009: si riparte con le colonne di prima
+        let {data, error} = await sb.from('inventario_righe').select(conSfridi ? (conUm ? COLONNE_UM : COLONNE_SFRIDI) : COLONNE_BASE).eq('inventario_id', id).order('riga_excel').range(from, from + PAGINA - 1);
+        if (error && /motivo_differenza|pezzi_tagliati|um_contata|does not exist|schema cache/i.test(String(error.message || ''))) {
+          // database senza la 010 (e poi senza la 009): si riparte con le colonne di prima
+          if (conUm) conUm = false; else if (conSfridi) conSfridi = false; else fail(error);
+          out.length = 0; from = -PAGINA; continue;
         }
         fail(error);
         out.push(...data); if (data.length < PAGINA) return out.map(daDb);
@@ -82,7 +86,7 @@
           let error;
           if (x.op === 'sfridi') ({error} = await sb.rpc('crea_sfridi_da_inventario', {p_riga_id: x.rid, p_pezzi_interi: x.interi, p_sfridi: x.sfridi, p_op: x.opId}));
           else if (x.op === 'annulla') ({error} = await sb.rpc('annulla_sfridi_da_inventario', {p_riga_id: x.rid, p_op: x.opId}));
-          else ({error} = await sb.from('inventario_righe').update({stato: ST_DB[x.patch.st], quantita_contata: x.patch.q, contato_da: x.patch.by, contato_il: x.patch.at || null})
+          else ({error} = await sb.from('inventario_righe').update(Object.assign({stato: ST_DB[x.patch.st], quantita_contata: x.patch.q, contato_da: x.patch.by, contato_il: x.patch.at || null}, conUm ? {um_contata: x.patch.uc || null} : {}))
             .eq('inventario_id', x.id).eq('riga_excel', x.n));
           if (error && erroreDiRete(error)) break;
           if (error) ultimoErrore = x.op ? `L'operazione sugli sfridi di ${x.cod || 'una riga'} non è stata accettata: ${error.message}` : `Un conteggio non è stato accettato (${x.n}): ${error.message}`;
@@ -105,6 +109,7 @@
       /* chiamata quando un'operazione "sfridi" della coda è arrivata al database (o è stata rifiutata): serve a ricaricare gli sfridi */
       dopoOperazione(f) { ascoltiOp.push(f); return () => { ascoltiOp = ascoltiOp.filter(x => x !== f); }; },
       get conSfridi() { return conSfridi; },
+      get conUm() { return conUm && conSfridi; },
       ascolta(f) { ascolti.push(f); f({inAttesa: chiave ? leggiCoda().length : 0, offline: false, errore: ''}); return () => { ascolti = ascolti.filter(x => x !== f); }; },
       inAttesa: () => chiave ? leggiCoda().length : 0,
       /* conteggi non ancora inviati di una sessione (da sovrapporre a quello che arriva dal server) */
