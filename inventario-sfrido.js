@@ -24,7 +24,7 @@
   const ETICHETTE = {LASTRA: 'Lastra', TONDO: 'Tondo', TUBO: 'Tubo'};
 
   const PAROLE = {
-    TUBO: /\bTUB[OI]\b|BARRA\s+FORATA|\bFORAT[OAEI]\b|\bBOCCOLA\b/,
+    TUBO: /\bTUB[OI]\b|BARRA\s+FORATA|\bFORAT[OAEI]\b|\bBOCCOLA\b|\bMANICOTT[OI]\b/,
     LASTRA: /\bLASTR[AE]\b|\bPIASTR[AE]\b|\bLAMIER[AE]\b|\bLIST[AE]\b|\bPANNELL[OI]\b/,
     TONDO: /\bTOND[OAEI]\b|\bBARRA\s+TOND/,
     BARRA: /\bBARR[AE]\b|\bALBER[OI]\b|\bAST[AE]\b|\bBILLETT[AE]\b/,
@@ -35,6 +35,9 @@
      Restituisce {forma, grado, sp, la, lu, de, di, resto}: i valori non letti sono null; "resto" è la descrizione senza le misure. */
   function leggi(descrizione, mats, forzata) {
     let t = String(descrizione == null ? '' : descrizione).replace(/×/g, 'x').replace(/[∅⌀]/g, 'Ø');
+    // "mm.6x1220x2440", "mm.110X70", "mm.10": il "mm." davanti alle misure è solo un'etichetta. Un solo numero ("mm.10") si ricorda a parte.
+    let solo = null; { const ms = re(String.raw`\bMM\.\s*` + NUM + String.raw`(?!\s*[xX*/.,]?\s*\d)`).exec(t); if (ms) solo = aNum(ms[1]); }
+    t = t.replace(/\bMM\.\s*(?=\d)/gi, ' ');
     const D = t.toUpperCase();
     const out = {forma: null, grado: '', sp: null, la: null, lu: null, de: null, di: null, resto: ''};
 
@@ -64,7 +67,7 @@
     const mdi = prendi(re(String.raw`(?:\bDIAM(?:ETRO)?\.?\s*INT(?:ERNO)?\.?|\bD\.?\s*INT(?:ERNO)?\.?|Ø\s*INT(?:ERNO)?\.?|\bINT(?:ERNO)?\.?|\bDI(?=[:=.]?\d))\s*[:=]?\s*` + NUM));
     const mde = prendi(re(String.raw`(?:\bDIAM(?:ETRO)?\.?\s*EST(?:ERNO)?\.?|\bD\.?\s*EST(?:ERNO)?\.?|Ø\s*EST(?:ERNO)?\.?|\bEST(?:ERNO)?\.?|\bDE(?=[:=.]?\d))\s*[:=]?\s*` + NUM));
     // lunghezza (L.1000, L=1000, L 1000, LUNG.1000, LUNGHEZZA 1000)
-    const mlu = prendi(re(String.raw`(?:\bLUNG(?:HEZZA)?\.?|\bLG\.?|\bL\.?)\s*[:=]?\s*(?=\d)` + NUM));
+    const mlu = prendi(re(String.raw`(?:\bLUNG(?:HEZZA)?\.?|\bLG\.?|\bL\.?|\bH\.)\s*[:=]?\s*(?=\d)` + NUM));
     // diametro con catena: Ø60, Ø60x1000, Ø60x40x1000, Ø60/40, DIAM.60, D.60, D60, D=60
     const mch = prendi(re(String.raw`(?:Ø|\bDIAM(?:ETRO)?\.?|\bD\.|\bD\s*[:=]|\bD(?=\s*\d))\s*` + NUM + `(?:${XD}${NUM})?(?:${XD}${NUM})?`));
     // misure senza etichetta: 10X1000X2000, 60x40
@@ -78,8 +81,9 @@
     const un = mx ? mx.slice(1).filter(x => x != null).map(aNum) : [];
 
     /* ---- se le parole non dicono la forma, la dicono le misure ---- */
-    if (!forma) {
-      if (v.di != null || v.de != null || ch.length) forma = (v.di != null || /\bTUB|FORAT/.test(D)) ? 'TUBO' : (ch.length >= 3 || (ch.length === 2 && ch[1] < ch[0] && /\bINT/.test(D))) ? 'TUBO' : 'TONDO';
+    if (!forma && !/\bQUADR[AOI]\b/.test(D)) {   // barra quadra: non c'è nel magazzino sfridi, la forma la sceglie chi conta
+      if (!v.di && !v.de && !ch.length && !un.length && solo != null && v.sp == null) { /* solo "mm.N": la forma la dicono le parole, altrimenti resta vuota */ }
+      else if (v.di != null || v.de != null || ch.length) forma = (v.di != null || /\bTUB|FORAT/.test(D)) ? 'TUBO' : (ch.length >= 3 || (ch.length === 2 && ch[1] < ch[0] && /\bINT/.test(D))) ? 'TUBO' : 'TONDO';
       else if (un.length === 3 || v.sp != null || v.la != null) forma = 'LASTRA';
       else if (barra && un.length === 2) forma = 'TONDO';
     }
@@ -87,6 +91,7 @@
 
     if (forma === 'LASTRA') {
       out.sp = v.sp; out.la = v.la; out.lu = v.lu;
+      if (!un.length && out.sp == null && solo != null) out.sp = solo;   // "LISTA IN OTTONE mm.15": è lo spessore
       if (un.length === 3) { if (out.sp == null) out.sp = un[0]; if (out.la == null) out.la = un[1]; if (out.lu == null) out.lu = un[2]; }
       else if (un.length === 2) {
         if (out.sp != null) { if (out.la == null) out.la = un[0]; if (out.lu == null) out.lu = un[1]; }   // SP.10 1000X2000
@@ -99,6 +104,7 @@
     } else if (forma === 'TUBO') {
       const a = ch.length ? ch : un;
       out.de = v.de != null ? v.de : (a.length ? a[0] : null);
+      if (out.de == null && !a.length && solo != null) out.de = solo;   // "TUBO mm.50 SP.1": 50 è il diametro esterno
       out.di = v.di;
       out.lu = v.lu;
       if (a.length > 1) {
@@ -106,6 +112,7 @@
         if (out.di == null && a[1] < a[0]) { out.di = a[1]; if (a.length > 2 && out.lu == null) out.lu = a[2]; }
         else if (out.lu == null) out.lu = a[1];
       }
+      if (out.di == null && v.sp != null && out.de != null && out.de > 2 * v.sp) out.di = Math.round((out.de - 2 * v.sp) * 100) / 100;   // parete SP.1 su Ø50 → Ø interno 48
       if (out.di != null && out.de != null && out.di >= out.de) out.di = null;
     }
     // misure che non servono alla forma: restano vuote

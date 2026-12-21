@@ -1,9 +1,9 @@
 /* Prova automatica del lettore di misure per "Crea sfrido" (inventario-sfrido.js).
  * Uso:  node tools/test_inventario_sfrido.js
  *
- * ATTENZIONE: le descrizioni qui sotto NON sono copiate dal file vero di G7 (che non sta nel repository): sono costruite
- * sui formati che Almatech usa ("10X1000X2000", "Ø60", "D.60", "DIAM.15", "L.1000", "60x40"...) con materiali e misure
- * di fantasia, quindi anonime. Quando c'è il file vero in dati-locali/ si può controllare con:
+ * Le descrizioni qui sotto sono di due tipi: costruite sui formati che Almatech usa ("10X1000X2000", "Ø60", "D.60",
+ * "DIAM.15", "L.1000", "60x40"...) con materiali e misure di fantasia, e (nel gruppo "dal file G7 del 18/12/2026") descrizioni
+ * di articoli SEMILAVORATI prese dal file vero, senza codici, prezzi, giacenze né fornitori (il file sta solo in dati-locali/). Quando c'è il file vero in dati-locali/ si può controllare con:
  *   node tools/test_inventario_sfrido.js dati-locali/elenco_codici_18_12_2026.xlsx   (serve jszip, come le altre prove)
  */
 'use strict';
@@ -13,6 +13,19 @@ const mats = JSON.parse(fs.readFileSync(path.join(__dirname, 'dati', 'materiali.
 
 // [descrizione, atteso]  (campi non indicati = null/non controllati)
 const casi = [
+  // dal file G7 del 18/12/2026 (solo la descrizione dell'articolo)
+  ['LASTRA IN GM 203-1 (GPO3) BIANCO mm.6x1220x2440', {forma: 'LASTRA', sp: 6, la: 1220, lu: 2440}],
+  ['LISTA IN OTTONE mm.15',                         {forma: 'LASTRA', sp: 15, la: null, lu: null}],
+  ['BARRA TONDA IN PE NERO DIAM.80mm',              {forma: 'TONDO', de: 80, lu: null}],
+  ['DISCO IN POM NERO DIAM.200 mm. L.40 mm. (TOLL. -0)', {forma: 'TONDO', grado: 'POM-C', de: 200, lu: 40}],
+  ['Barra tonda ∅25 - PVC Rosso',                   {forma: 'TONDO', de: 25, lu: null}],
+  ['BARRA FORATA IN PEEK mm.132x105 L.150',         {forma: 'TUBO', de: 132, di: 105, lu: 150}],
+  ['BARRA FORATA IN PEEK mm.50x30',                 {forma: 'TUBO', de: 50, di: 30, lu: null}],
+  ['MANICOTTO IN PTFE+CG (25%) mm.132x110x150',     {forma: 'TUBO', de: 132, di: 110, lu: 150}],
+  ['MANICOTTI IN PTFE+5%VETRO+5%MOS2 mm.120x80 H.150', {forma: 'TUBO', de: 120, di: 80, lu: 150}],
+  ['TUBO mm.50 SP.1 L.204 mm. - CARBONIO',          {forma: 'TUBO', de: 50, di: 48, lu: 204}],
+  ['BOCCOLA DIAM.48x40 L.29,5 mm. - ALLUMINIO + ANODIZZAZIONE', {forma: 'TUBO', de: 48, di: 40, lu: 29.5}],
+  ['BARRA QUADRA IN ALLUMINIO mm.50x50',            {forma: null}],   // la quadra non c'è nel magazzino sfridi: la forma la sceglie chi conta
   // lastre
   ['LASTRA PP 10X1000X2000',                       {forma: 'LASTRA', grado: 'PP', sp: 10, la: 1000, lu: 2000, resto: 'LASTRA PP'}],
   ['LASTRA IN POM-C NERO 20 x 500 x 1000 MM',      {forma: 'LASTRA', grado: 'POM-C', sp: 20, la: 500, lu: 1000}],
