@@ -7,7 +7,7 @@
   'use strict';
   // altezza fissa di una riga in lista (px): serve alla lista "a finestra".
   // Su schermi larghi (iPad orizzontale, PC) la riga è compatta, su telefono è una scheda alta.
-  const LARGO = 900, H_LARGO = 108, H_STRETTO = 216;
+  const LARGO = 900, H_LARGO = 108, H_STRETTO = 210;
   let H = innerWidth >= LARGO ? H_LARGO : H_STRETTO;
   const BUFFER = 6;              // righe disegnate in più sopra e sotto lo schermo
   const STATI = {da: 'Da verificare', ok: 'OK', diff: 'Diverso', nt: 'Non trovato'};
@@ -256,7 +256,7 @@
     for (const r of I.view) { vg += valG7(r); vc += valCont(r); if (costo(r) == null) nc++; vt += valTag(r); vs += valSfr(r); }
     // Crea sfrido: valore G7 dei pezzi tagliati e quota G7 degli sfridi creati (la differenza € qui sopra resta quella di sempre)
     const v2 = $('invVals2'); v2.hidden = !(I.store && I.store.conSfridi);
-    v2.innerHTML = `<div><small>di cui trasformato in sfridi (€)</small><b>${fe(vt)}</b></div><div><small>Valore sfridi creati (quota G7)</small><b>${fe(vs)}</b></div>`;
+    v2.innerHTML = `<div><small>di cui trasformato in sfridi (€)</small><b>${fe(vt)}</b></div>`;
     $('invVals').innerHTML = `<div><small>Valore G7</small><b>${fe(vg)}</b></div><div><small>Valore contato</small><b>${fe(vc)}</b></div>
       <div><small>Differenza</small><b class="${vc - vg < -0.004 ? 'neg' : ''}">${fd(vc - vg)}</b></div>
       <p class="calc">${I.view.length === I.rows.length ? 'Tutto l\'inventario' : `Solo i ${fi(I.view.length)} articoli filtrati`}. Gli articoli non ancora verificati valgono come in G7.${nc ? ` ${fi(nc)} senza costo valgono 0.` : ''}</p>`;
@@ -305,20 +305,19 @@
       azioni = `<div class="inv-done ${r.st}"><div class="inv-done-t">${testo}</div>${chiuso ? '' : '<button class="inv-edit" data-act="edit" type="button">Modifica</button>'}</div>`;
     } else {
       if (modifica) link = '<span><button class="linkbtn" data-act="keep" type="button">Lascia com\'è</button> · <button class="linkbtn" data-act="undo" type="button">Rimetti da verificare</button></span>';
-      azioni = `<div class="inv-btns">
-        <button class="inv-b ok" data-act="ok" aria-pressed="${r.st === 'ok'}"${d || (r.g7 < 0 ? ' disabled title="Giacenza negativa: scegli Non trovato o inserisci la quantità"' : '')} type="button">OK</button>
+      const sfPuls = sfOk && !chiuso && (!fatto || modifica);
+      azioni = `<div class="inv-btns${sfPuls ? ' con-sf' : ''}">
+        <button class="inv-b ok" data-act="ok" aria-label="OK, come in G7" aria-pressed="${r.st === 'ok'}"${d || (r.g7 < 0 ? ' disabled title="Giacenza negativa: scegli Non trovato o inserisci la quantità"' : '')} type="button">✓</button>
         <button class="inv-b diff" data-act="diff" aria-pressed="${r.st === 'diff'}"${d} type="button">Diverso</button>
-        <button class="inv-b nt" data-act="nt" aria-pressed="${r.st === 'nt'}"${d} type="button">Non trovato</button></div>`;
+        <button class="inv-b nt" data-act="nt" aria-label="Non trovato" aria-pressed="${r.st === 'nt'}"${d} type="button">✕</button>
+        ${sfPuls ? `<button class="inv-b sf${InvSfrido.inEvidenza(r) ? ' ev' : ''}" data-act="sfrido" type="button">✂ Sfrido</button>` : ''}</div>`;
     }
-    // Crea sfrido: in evidenza sui semilavorati a pezzi; per le altre righe c'è "Altro…" (apre le altre azioni)
-    const sfDisp = sfOk && !trasf && (!fatto || modifica), sfEv = sfDisp && InvSfrido.inEvidenza(r);
-    const sfBtn = sfDisp && !sfEv ? '<button class="linkbtn" data-act="altro" type="button">Altro…</button>' : '';
     return `<article class="inv-row st-${trasf ? 'sf' : r.st}${modifica ? ' editing' : ''}${r.g7 < 0 ? ' negativa' : ''}" style="top:${i * H}px;height:${H - 8}px" data-n="${r.n}" role="listitem">
       <div class="inv-r1"><b class="inv-code" title="${esc(r.c)}">${esc(r.c.trim())}</b><span class="tag ${trasf ? 'acc' : r.st === 'ok' ? 'ok' : r.st === 'da' ? 'acc' : r.st === 'diff' ? 'warn' : 'bad'}">${modifica ? 'In modifica' : trasf ? 'Sfrido' : STATI[r.st]}</span></div>
       <div class="inv-desc">${esc(r.d)}</div>
-      <div class="inv-g7"><span class="inv-g7t">G7: <b class="${r.g7 < 0 ? 'neg' : ''}">${fq(r.g7)} ${esc(r.um)}</b>${neg ? ' <span class="tag bad">negativa</span>' : ''}</span>${sfEv ? '<button class="inv-sf" data-act="sfrido" type="button">✂ Crea sfrido</button>' : ''}</div>
+      <div class="inv-g7">G7: <b class="${r.g7 < 0 ? 'neg' : ''}">${fq(r.g7)} ${esc(r.um)}</b>${neg ? ' <span class="tag bad">negativa</span>' : ''}</div>
       <div class="inv-val" title="${esc(acq)}">${val}${S.resp && I.cur.stato !== 'chiuso' ? ' <button class="linkbtn" data-act="costo" type="button">Cambia costo</button>' : ''}</div>${cont}
-      <div class="inv-meta"><span title="${esc(acq)}">${esc(meta)}${acq ? ' · ' + esc(acq) : ''}</span>${link}${sfBtn}</div>
+      <div class="inv-meta"><span title="${esc(acq)}">${esc(meta)}${acq ? ' · ' + esc(acq) : ''}</span>${link}</div>
       ${azioni}
     </article>`;
   }
@@ -532,16 +531,6 @@
     }
   }
 
-  /* "Altro": per le righe dove Crea sfrido non è in evidenza (KG, MT, altri tipi) */
-  function altroModal(r) {
-    openModal(`<h3>Altre azioni</h3>
-      <p class="calc" style="margin:0"><b>${esc(r.c.trim())}</b> · ${esc(r.d)}<br>In G7: <b>${fq(r.g7)} ${esc(r.um)}</b></p>
-      <button class="btn primary" id="alSfrido" type="button" style="min-height:52px">✂ Crea sfrido</button>
-      <p class="calc" style="margin:0">Serve per un pezzo che è stato <b>tagliato</b>: il pezzo intero non c'è più e ne resta uno sfrido con misure diverse. ${esc(r.um.toUpperCase() === 'PZ' ? '' : `Per articoli a ${r.um} di solito basta “Diverso”.`)}</p>
-      <div class="actions"><button class="btn ghost" data-close type="button">Chiudi</button></div>`);
-    $('alSfrido').onclick = () => { closeModal(); sfridoModal(r); };
-  }
-
   function sfridoModal(r) {
     if (!sfAbilitato()) { toast(I.store && !I.store.conSfridi ? testoErroreSfridi('motivo_differenza') : 'Inventario chiuso: non si può più modificare.'); return; }
     const esistenti = sfLista(r), modifica = r.mt === 'sfrido', max = InvSfrido.pezziMax(r.g7), mats = matsSfr();
@@ -711,8 +700,8 @@
     const sf = !!(I.store && I.store.conSfridi);
     const righe = dif.slice(0, 200).map(r => `<tr><td>${esc(r.dep || '—')}</td><td>${esc(r.c.trim())}</td><td>${esc(r.d)}</td><td class="r">${fq(r.g7)}</td><td class="r">${fq(r.q)}</td><td class="r"><b>${r.q - r.g7 > 0 ? '+' : ''}${fq(r.q - r.g7)}</b></td><td>${esc(r.um)}</td><td class="r">${fd(valCont(r) - valG7(r))}</td>${sf ? `<td>${motivoTxt(r)}</td><td>${esc(sfCodici(r))}</td>` : ''}</tr>`).join('');
     const pd = totaliDeposito(), tt = pd.reduce((t, d) => ({n: t.n + d.n, fatti: t.fatti + d.fatti, vg: t.vg + d.vg, vc: t.vc + d.vc, vt: t.vt + d.vt, vs: t.vs + d.vs}), {n: 0, fatti: 0, vg: 0, vc: 0, vt: 0, vs: 0});
-    const tabDep = `<div class="diffbox"><table class="diff"><thead><tr><th>Deposito</th><th class="r">Valore G7</th><th class="r">Valore contato</th><th class="r">Differenza</th>${sf ? '<th class="r">di cui trasformato in sfridi (€)</th><th class="r">Valore sfridi creati (quota G7)</th>' : ''}<th class="r">Verificati</th></tr></thead><tbody>${pd.map(d => `<tr><td>${esc(d.dep || '(vuoto)')}</td><td class="r">${fe(d.vg)}</td><td class="r">${fe(d.vc)}</td><td class="r">${fd(d.vc - d.vg)}</td>${sf ? `<td class="r">${fe(d.vt)}</td><td class="r">${fe(d.vs)}</td>` : ''}<td class="r">${fi(d.fatti)} / ${fi(d.n)}</td></tr>`).join('')}
-      <tr><td><b>Totale</b></td><td class="r"><b>${fe(tt.vg)}</b></td><td class="r"><b>${fe(tt.vc)}</b></td><td class="r"><b>${fd(tt.vc - tt.vg)}</b></td>${sf ? `<td class="r"><b>${fe(tt.vt)}</b></td><td class="r"><b>${fe(tt.vs)}</b></td>` : ''}<td class="r"><b>${fi(tt.fatti)} / ${fi(tt.n)}</b></td></tr></tbody></table></div>`;
+    const tabDep = `<div class="diffbox"><table class="diff"><thead><tr><th>Deposito</th><th class="r">Valore G7</th><th class="r">Valore contato</th><th class="r">Differenza</th>${sf ? '<th class="r">di cui trasformato in sfridi (€)</th>' : ''}<th class="r">Verificati</th></tr></thead><tbody>${pd.map(d => `<tr><td>${esc(d.dep || '(vuoto)')}</td><td class="r">${fe(d.vg)}</td><td class="r">${fe(d.vc)}</td><td class="r">${fd(d.vc - d.vg)}</td>${sf ? `<td class="r">${fe(d.vt)}</td>` : ''}<td class="r">${fi(d.fatti)} / ${fi(d.n)}</td></tr>`).join('')}
+      <tr><td><b>Totale</b></td><td class="r"><b>${fe(tt.vg)}</b></td><td class="r"><b>${fe(tt.vc)}</b></td><td class="r"><b>${fd(tt.vc - tt.vg)}</b></td>${sf ? `<td class="r"><b>${fe(tt.vt)}</b></td>` : ''}<td class="r"><b>${fi(tt.fatti)} / ${fi(tt.n)}</b></td></tr></tbody></table></div>`;
     const nSf = [...I.sfr.values()].reduce((t, l) => t + l.length, 0), nTrasf = I.rows.filter(x => x.mt === 'sfrido').length;
     openModal(`<h3>${chiuso ? 'Riepilogo inventario' : 'Riepilogo e chiusura'}</h3>
       <div class="inv-sum">
@@ -761,8 +750,8 @@
   function foglioTotali(wb) {
     const sf = !!(I.store && I.store.conSfridi);
     const pd = totaliDeposito(), tt = pd.reduce((t, d) => ({n: t.n + d.n, fatti: t.fatti + d.fatti, vg: t.vg + d.vg, vc: t.vc + d.vc, vt: t.vt + d.vt, vs: t.vs + d.vs}), {n: 0, fatti: 0, vg: 0, vc: 0, vt: 0, vs: 0});
-    const riga = (nome, d) => [nome, e2(d.vg), e2(d.vc), e2(d.vc - d.vg)].concat(sf ? [e2(d.vt), e2(d.vs)] : []).concat([d.fatti, d.n]);
-    XLSX.utils.book_append_sheet(wb, sheet([['Deposito', 'Valore G7', 'Valore contato', 'Differenza €'].concat(sf ? ['di cui trasformato in sfridi (€)', 'Valore sfridi creati (quota G7)'] : []).concat(['Articoli verificati', 'Articoli totali'])]
+    const riga = (nome, d) => [nome, e2(d.vg), e2(d.vc), e2(d.vc - d.vg)].concat(sf ? [e2(d.vt)] : []).concat([d.fatti, d.n]);
+    XLSX.utils.book_append_sheet(wb, sheet([['Deposito', 'Valore G7', 'Valore contato', 'Differenza €'].concat(sf ? ['di cui trasformato in sfridi (€)'] : []).concat(['Articoli verificati', 'Articoli totali'])]
       .concat(pd.map(d => riga(d.dep || '(vuoto)', d)))
       .concat([riga('TOTALE', tt)]), [12, 16, 16, 16].concat(sf ? [26, 28] : []).concat([18, 16])), 'Totali per deposito');
   }
@@ -913,7 +902,6 @@
     else if (a.dataset.act === 'diff') tastierino(r);
     else if (a.dataset.act === 'costo') costoModal(r);
     else if (a.dataset.act === 'sfrido' || a.dataset.act === 'sfmod') sfridoModal(r);
-    else if (a.dataset.act === 'altro') altroModal(r);
     else if (a.dataset.act === 'sfann') annullaSfridiModal(r);
   });
   root().addEventListener('change', e => {
