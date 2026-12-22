@@ -21,7 +21,7 @@ Dopo l'accesso, la **home** propone *A · Inventario*, *B · Gestione sfridi* (e
 - **Valore di magazzino** per materiale (peso × €/kg).
 - **Trova lo sfrido giusto**: dalla misura del pezzo da ricavare, propone lo sfrido con meno spreco.
 - **Prelievo** a pezzi interi o **taglio con avanzo**: l'avanzo rientra da solo come nuovo lotto con il suo codice.
-- **Carico** di nuovi sfridi e **correzione** dopo un conteggio fisico.
+- **Carico** di nuovi sfridi e **modifica della quantità** (tasto *Quantità* su ogni riga, registrata come rettifica).
 - **Listino prezzi** da Excel: scarica il listino, compila i €/kg, reimportalo (con anteprima delle modifiche).
 - **Scarica Excel** di tutto il magazzino, con riepilogo e storico movimenti.
 - **Due ruoli**: *operatore* (prelievi, carichi, correzioni) e *responsabile* (anche prezzi, verifiche, utenti).

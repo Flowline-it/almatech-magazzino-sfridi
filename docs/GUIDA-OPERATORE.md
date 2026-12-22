@@ -34,8 +34,8 @@ L'avanzo riceve un nuovo codice (es. `TO-POM-025`): **scrivilo sul pezzo**.
 ## Caricare uno sfrido
 **+ Carica sfrido**: forma, materiale, descrizione (colore/variante), misure, pezzi, ubicazione e provenienza. Prima di confermare vedi peso e codice assegnato.
 
-## Correggere dopo un conteggio
-**Preleva → Correggi conteggio**: scrivi quanti pezzi ci sono davvero e, se serve, l'ubicazione. La differenza viene registrata come **rettifica**.
+## Modificare la quantità
+Sulla riga dello sfrido premi **Quantità**: scrivi quanti pezzi ci sono davvero (o usa **−** e **+**) e, se serve, l'ubicazione, poi **Conferma**. La differenza viene registrata nei Movimenti come **rettifica**. Vale anche per gli sfridi esauriti (filtro **Esauriti**).
 
 ---
 
