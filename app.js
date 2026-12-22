@@ -217,7 +217,7 @@ function renderRows() {
       <td class="r num c-meta">${v == null ? '–' : nf0.format(v)}</td>
       <td class="c-meta">${esc(l.ub)}</td>
       <td class="c-sum">${flag}${esc(sum)}</td>
-      <td class="r c-act" style="white-space:nowrap"><span class="c-meta-inline">${flag}</span><button class="btn small" data-pick="${esc(l.c)}" type="button">${l.pz > 0 ? 'Preleva' : 'Correggi'}</button></td>
+      <td class="r c-act" style="white-space:nowrap"><span class="c-meta-inline">${flag}</span><span class="rowact">${l.pz > 0 ? `<button class="btn small" data-pick="${esc(l.c)}" type="button">Preleva</button>` : ''}<button class="btn small" data-qty="${esc(l.c)}" type="button" aria-label="Modifica quantità di ${esc(l.c)}">Quantità</button></span></td>
     </tr>`;
   }).join('');
   const act = list.filter(l => l.pz > 0);
@@ -332,17 +332,17 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !ov.hidden
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => el.hidden = true, 4500); }
 async function rpc(fn, args) { const {data, error} = await S.sb.rpc(fn, args); if (error) throw error; return data; }
 
-function pickModal(code) {
+function pickModal(code, soloQta) {
   const l = S.lots.find(x => x.c === code); if (!l) return;
-  const isL = l.f === 'LASTRA';
+  const isL = l.f === 'LASTRA', start = soloQta || l.pz <= 0 ? 'fix' : 'whole';
   openModal(`
-    <h3>${l.pz > 0 ? 'Prelievo sfrido' : 'Correggi conteggio'}</h3>
+    <h3 id="pTit">${start === 'fix' ? 'Modifica quantità' : 'Prelievo sfrido'}</h3>
     <div class="lotcard"><span class="code">${esc(l.c)}</span><b>${esc(l.m)} · <span class="mono">${misura(l)}</span></b><span class="calc">${l.pz} pz a magazzino · ${w1(l) == null ? 'peso n.d.' : nf2.format(w1(l)) + ' kg al pezzo'}${l.ub ? ' · ' + esc(l.ub) : ''}</span></div>
     <div class="seg" role="group" aria-label="Operazione">
-      ${l.pz > 0 ? `<button type="button" data-mode="whole" aria-pressed="true">Pezzi interi</button><button type="button" data-mode="cut" aria-pressed="false">Taglio con avanzo</button>` : ''}
-      <button type="button" data-mode="fix" aria-pressed="${l.pz > 0 ? 'false' : 'true'}">Correggi conteggio</button>
+      ${l.pz > 0 ? `<button type="button" data-mode="whole" aria-pressed="${start === 'whole'}">Pezzi interi</button><button type="button" data-mode="cut" aria-pressed="false">Taglio con avanzo</button>` : ''}
+      <button type="button" data-mode="fix" aria-pressed="${start === 'fix'}">Modifica quantità</button>
     </div>
-    <div class="fields" id="mWhole" ${l.pz > 0 ? '' : 'hidden'}><div class="field"><label for="pN">Pezzi da prelevare</label><input id="pN" type="number" min="1" max="${l.pz}" value="1"></div></div>
+    <div class="fields" id="mWhole" ${start === 'whole' ? '' : 'hidden'}><div class="field"><label for="pN">Pezzi da prelevare</label><input id="pN" type="number" min="1" max="${l.pz}" value="1"></div></div>
     <div id="mCut" hidden style="display:grid;gap:10px">
       ${isL ? `<p class="calc" style="margin:0">Prelevi 1 lastra e rientra in magazzino la parte che avanza. Inserisci la misura dell'avanzo.</p>
       <div class="fields"><div class="field"><label for="rSp">Spessore</label><input id="rSp" type="number" value="${l.sp}" disabled></div>
@@ -352,9 +352,9 @@ function pickModal(code) {
          <div class="field"><label for="cKerf">Scarto taglio (mm)</label><input id="cKerf" type="number" min="0" value="3"></div></div>`}
       <div class="calc" id="cRes"></div>
     </div>
-    <div id="mFix" ${l.pz > 0 ? 'hidden' : ''} style="display:grid;gap:8px">
-      <p class="calc" style="margin:0">Dopo un conteggio fisico: scrivi quanti pezzi ci sono davvero. La differenza viene registrata come rettifica.</p>
-      <div class="fields"><div class="field"><label for="fixN">Pezzi contati</label><input id="fixN" type="number" min="0" value="${l.pz}"></div>
+    <div id="mFix" ${start === 'fix' ? '' : 'hidden'} style="display:grid;gap:8px">
+      <p class="calc" style="margin:0">Scrivi quanti pezzi ci sono davvero. La differenza viene registrata nei Movimenti come rettifica.</p>
+      <div class="fields"><div class="field qta"><label for="fixN">Quantità (pezzi)</label><div class="stepper"><button class="btn" type="button" data-step="-1" aria-label="Un pezzo in meno">−</button><input id="fixN" type="number" min="0" inputmode="numeric" value="${l.pz}"><button class="btn" type="button" data-step="1" aria-label="Un pezzo in più">+</button></div></div>
       <div class="field wide"><label for="fixUb">Ubicazione</label><input id="fixUb" value="${esc(l.ub)}" placeholder="es. Scaffale B2"></div></div>
     </div>
     <div class="fields">
@@ -363,7 +363,8 @@ function pickModal(code) {
     </div>
     <div class="err" id="pErr"></div>
     <div class="actions"><button class="btn ghost" type="button" data-close>Annulla</button><button class="btn primary" type="button" id="pOk">Conferma</button></div>`);
-  let mode = l.pz > 0 ? 'whole' : 'fix';
+  let mode = start;
+  modal.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { $('fixN').value = Math.max(0, (parseInt($('fixN').value, 10) || 0) + Number(b.dataset.step)); });
   const upd = () => {
     const r = $('cRes'); if (!r || mode !== 'cut') return;
     if (isL) {
@@ -377,6 +378,7 @@ function pickModal(code) {
   modal.addEventListener('input', upd, {signal: modalAC.signal});
   modal.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
     mode = b.dataset.mode; modal.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    $('pTit').textContent = mode === 'fix' ? 'Modifica quantità' : 'Prelievo sfrido';
     $('mWhole').hidden = mode !== 'whole'; $('mCut').hidden = mode !== 'cut'; $('mFix').hidden = mode !== 'fix'; upd();
   });
   $('pOk').onclick = async () => {
@@ -392,7 +394,7 @@ function pickModal(code) {
       let msg;
       if (mode === 'fix') {
         const diff = await rpc('rettifica', {p_codice: l.c, p_pezzi_contati: fixN, p_ubicazione: $('fixUb').value.trim(), p_commessa: com, p_operatore: op, p_note: ''});
-        msg = diff === 0 ? `${l.c}: conteggio confermato` : `${l.c}: pezzi corretti a ${fixN} (${diff > 0 ? '+' : ''}${diff})`;
+        msg = diff === 0 ? `${l.c}: conteggio confermato` : `${l.c}: quantità portata a ${fixN} (${diff > 0 ? '+' : ''}${diff})`;
       } else {
         const r = await rpc('preleva', {p_codice: l.c, p_pezzi: n, p_commessa: com, p_operatore: op, p_note: '', p_avanzo: avanzo});
         msg = `Prelevato ${n} pz da ${l.c}` + (r && r.avanzo ? ` · avanzo caricato come ${r.avanzo}` : '');
@@ -657,7 +659,7 @@ $('formaChips').addEventListener('click', e => {
   F.forma = b.dataset.f; document.querySelectorAll('#formaChips .chip').forEach(x => x.setAttribute('aria-pressed', x === b)); renderRows();
 });
 $('q').addEventListener('input', e => { F.q = e.target.value.trim(); renderRows(); });
-$('rows').addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) pickModal(b.dataset.pick); });
+$('rows').addEventListener('click', e => { const b = e.target.closest('[data-pick],[data-qty]'); if (b) pickModal(b.dataset.pick || b.dataset.qty, 'qty' in b.dataset); });
 $('chkList').addEventListener('click', async e => {
   const b = e.target.closest('[data-ok]'); if (!b) return; const l = S.lots.find(x => x.c === b.dataset.ok); if (!l) return;
   b.disabled = true;

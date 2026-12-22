@@ -510,6 +510,12 @@ body.resp .usercard.respOnly{display:flex!important}
   .inv-pad button{min-height:62px}
 }
 td.c-sum{display:none}
+.rowact{display:inline-flex;gap:6px;vertical-align:middle}
+.field.qta{grid-column:1/-1;flex:1 1 100%}
+.stepper{display:flex;gap:6px}
+.stepper .btn{flex:none;width:46px;height:46px;padding:0;font-size:20px}
+.field .stepper input[type=number]{flex:1;min-width:0;width:80px;text-align:center}
+@media (max-width:760px){.rowact{flex-direction:column}}
 @media (max-width:760px){table.lots td.c-act .c-meta-inline{display:none}}
 
 /* Crea sfrido (semilavorati tagliati) */
