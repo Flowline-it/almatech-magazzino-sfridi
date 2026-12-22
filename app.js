@@ -27,7 +27,7 @@ const num = v => (v === null || v === undefined || v === '') ? null : Number(v);
 const mapLot = r => ({
   c: r.codice, f: r.forma, g: r.grado, m: r.descrizione,
   sp: num(r.spessore), la: num(r.larghezza), de: num(r.diam_est), di: num(r.diam_int), lu: num(r.lunghezza),
-  pz: r.pezzi, ub: r.ubicazione || '', fl: r.segnalazioni || [], ok: !!r.verificato, o: r.origine || '',
+  pz: r.pezzi, ub: r.ubicazione || '', da: r.origine_tipo || '', fl: r.segnalazioni || [], ok: !!r.verificato, o: r.origine || '',
 });
 const mapMat = r => ({g: r.grado, fam: r.famiglia, d: num(r.peso_specifico), p: num(r.prezzo_kg), esempio: !!r.prezzo_esempio, note: r.note || '', ord: r.ordine || 0});
 const mapMov = r => ({
@@ -490,6 +490,7 @@ async function exportAll() {
     const mv = [['Data', 'Tipo', 'Codice', 'Descrizione', 'Misura', 'Pezzi', 'Commessa', 'Operatore', 'Note']].concat(allMovs.map(m => [m.d, m.t, m.c, m.m, m.mis, m.n, m.com, m.op, m.note]));
     XLSX.utils.book_append_sheet(wb, sheet(mv, [16, 11, 12, 22, 22, 7, 18, 14, 30]), 'Movimenti');
     XLSX.writeFile(wb, `Almatech_Magazzino_Sfridi_${today()}.xlsx`);
+    return true;
   } catch (e) { toast(errMsg(e)); }
   finally { btn.disabled = false; btn.textContent = 'Scarica Excel'; }
 }
@@ -518,6 +519,11 @@ function readRows(buf, name) {
 }
 async function importFile(file) {
   if (!xlsxReady()) return;
+  // un file di sfridi scelto per sbaglio qui: lo si manda all'import giusto
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), {type: 'array'});
+    if (SfridiImport.leggiRighe(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1, defval: ''}), file.name)) return SfridiImport.carica([file]);
+  } catch (e) { /* non è un Excel leggibile: ci pensa il listino */ }
   let t;
   try { t = readRows(await file.arrayBuffer(), file.name); } catch (e) { t = null; }
   if (!t) { openModal(`<h3>File non riconosciuto</h3><p class="calc" style="margin:0">Nel file serve una riga di intestazione con una colonna per il materiale (“Grado” o “Materiale”) e almeno una tra “€/kg” (o “Prezzo”, “Costo”) e “Peso specifico”. Il modo più semplice è partire da “Scarica listino”.</p><div class="actions"><button class="btn primary" type="button" data-close>Ho capito</button></div>`); return; }

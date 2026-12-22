@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=202612221000">
+<link rel="stylesheet" href="style.css?v=202612221800">
 <style>html,body{margin:0}[hidden]{display:none!important}</style>
 <script>try{var t=localStorage.getItem('alm-tema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
@@ -102,6 +102,8 @@
       <div class="pagehead">
         <div class="ph-title"><h1><span class="secbadge" aria-hidden="true">B</span>Magazzino sfridi</h1><p class="ph-sub">Semilavorati plastici e metallici: lastre, tondi e tubi</p></div>
         <div class="ph-actions">
+          <button class="btn respOnly" id="btnImportSfridi" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg>Importa sfridi</button>
+          <input id="fileSfridi" type="file" multiple accept=".xlsx,.xlsm,.xls,.zip" class="visually-hidden">
           <button class="btn" id="btnExport" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Scarica Excel</button>
           <button class="btn primary fab" id="btnLoad" type="button" aria-label="Carica sfrido"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Carica sfrido</span></button>
         </div>
@@ -232,12 +234,13 @@
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script defer src="config.js?v=202612221000"></script>
-<script defer src="app.js?v=202612221000"></script>
-<script defer src="inventario-xlsx.js?v=202612221000"></script>
-<script defer src="inventario-peso.js?v=202612221000"></script>
-<script defer src="inventario-sfrido.js?v=202612221000"></script>
-<script defer src="inventario-store.js?v=202612221000"></script>
-<script defer src="inventario.js?v=202612221000"></script>
+<script defer src="config.js?v=202612221800"></script>
+<script defer src="app.js?v=202612221800"></script>
+<script defer src="sfridi-import.js?v=202612221800"></script>
+<script defer src="inventario-xlsx.js?v=202612221800"></script>
+<script defer src="inventario-peso.js?v=202612221800"></script>
+<script defer src="inventario-sfrido.js?v=202612221800"></script>
+<script defer src="inventario-store.js?v=202612221800"></script>
+<script defer src="inventario.js?v=202612221800"></script>
 </body>
 </html>

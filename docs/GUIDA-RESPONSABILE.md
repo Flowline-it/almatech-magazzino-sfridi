@@ -14,6 +14,12 @@ Questa guida contiene solo ciò che riguarda il responsabile. Per l'uso quotidia
 - **Scarica Excel**: fogli *Magazzino* (peso e valore per lotto), *Riepilogo* (per materiale) e *Movimenti*.
 - Gli sfridi creati dall'inventario compaiono qui come gli altri e valgono peso × €/kg.
 
+## Importare gli sfridi da Excel
+1. Sfridi → **Importa sfridi** → **Scegli file…**: seleziona tutti i file Excel insieme, oppure lo zip.
+2. Controlla l'anteprima: le righe dubbie si possono correggere o togliere; quelle non leggibili sono elencate in alto.
+3. Scegli **Li tengo e aggiungo questi** (per caricare altri file) oppure **Cancello tutto** (riparte da zero: sfridi e movimenti; l'inventario non si tocca).
+4. Premi il tasto in fondo. Se cancelli, prima si scarica da sola una copia in Excel.
+
 ## Preparare l'inventario
 1. In G7 esporta l'elenco articoli in Excel, con queste colonne in quest'ordine: *Codice articolo, Descrizione articolo, UM, Esistenza, Costo un., Valore, Ubicazione Deposito, TipoArticolo, Ultima Data Acq, Ultimo Fornitore Acq*. Se non corrispondono l'app si ferma e mostra colonne trovate e attese.
 2. **Inventario → Importa export G7…**, scegli il file (barra di avanzamento, circa 11.500 righe).

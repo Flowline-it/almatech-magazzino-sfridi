@@ -687,3 +687,13 @@ html{scrollbar-color:var(--line-2) transparent}
 .useg.full button{flex:1}
 .modal .lotcard{display:grid;gap:2px}
 .modal .lotcard .mono{font-size:17px;word-break:break-all}
+
+/* ---- importa sfridi ---- */
+.imp-row{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line-2)}
+.imp-tit,.imp-check,.imp-modo label{display:flex;gap:8px;align-items:flex-start}
+.imp-row input[type=checkbox],.imp-check input,.imp-modo input{width:18px;height:18px;flex:none;margin:2px 0 0}
+.imp-dubbi{max-height:38vh;overflow:auto}
+.imp-dubbi summary{cursor:pointer}
+.imp-modo{border:1px solid var(--line-2);border-radius:12px;margin:0;padding:10px 12px;display:grid;gap:10px;min-width:0}
+.imp-modo legend{font-weight:600;padding:0 4px}
+body:not(.resp) #btnImportSfridi{display:none}
