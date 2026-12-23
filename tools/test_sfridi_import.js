@@ -16,4 +16,5 @@ const r = S.leggiRighe([[], ['', 'PA6'], ['TIPO', 'MATERIALE', 'MISURA', 'QT'],
 assert.deepStrictEqual(r.lotti.map(l => [l.forma, l.grado, l.pezzi]), [['TUBO', 'PA6', 1], ['TONDO', 'PA6 COLATO', 4], ['LASTRA', 'POM-C', 2]]);
 assert.strictEqual(r.scartate.length, 1);
 assert.strictEqual(S.leggiRighe([['Grado', '€/kg']], 'l.xlsx'), null);
+assert.deepStrictEqual([...S.daInventario([{c: 'A', da: 'inventario'}, {c: 'C', da: 'avanzo', o: 'avanzo di B (x)'}, {c: 'B', da: 'avanzo', o: 'avanzo di A (x)'}, {c: 'D', da: 'manuale', o: 'caricato a mano'}])].sort(), ['A', 'B', 'C']);
 console.log('OK lettura file sfridi');

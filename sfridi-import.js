@@ -109,7 +109,17 @@
 
   const chiave = l => [l.forma, l.grado, l.descrizione, l.spessore, l.larghezza, l.diam_est, l.diam_int, l.lunghezza].map(x => x ?? '').join('|');
 
-  const api = {leggiRighe, lunghezze, gradoDi, pulisciMateriale, chiave};
+  /* codici da tenere con "tengo quelli dell'inventario": quelli creati dall'inventario e i loro avanzi (e avanzi di avanzi) */
+  function daInventario(lots) {
+    const tieni = new Set(lots.filter(l => l.da === 'inventario').map(l => l.c));
+    for (let prima = -1; prima !== tieni.size;) {
+      prima = tieni.size;
+      lots.forEach(l => { const m = /^avanzo di (\S+)/.exec(l.o || ''); if (m && tieni.has(m[1])) tieni.add(l.c); });
+    }
+    return tieni;
+  }
+
+  const api = {leggiRighe, lunghezze, gradoDi, pulisciMateriale, chiave, daInventario};
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
   root.SfridiImport = api;
 
@@ -176,7 +186,7 @@
     const presenti = new Set(S.lots.map(l => chiave({forma: l.f, grado: l.g, descrizione: l.m, spessore: l.sp, larghezza: l.la, diam_est: l.de, diam_int: l.di, lunghezza: l.lu})));
     const doppi = lotti.filter(l => presenti.has(chiave(l))).length;
     const dubbi = lotti.filter(l => l.segnalazioni.length || !noti.has(l.grado));
-    const daInv = S.lots.filter(l => l.da === 'inventario').length;
+    const daInv = daInventario(S.lots).size;
     const mis = l => misura({f: l.forma, sp: l.spessore, la: l.larghezza, de: l.diam_est, di: l.diam_int, lu: l.lunghezza});
     const opzioni = sel => (noti.has(sel) ? '' : `<option value="">Scegli il materiale (${esc(sel)})</option>`) + S.mats.map(m => `<option${m.g === sel ? ' selected' : ''}>${esc(m.g)}</option>`).join('');
     const scheda = l => {
@@ -193,10 +203,11 @@
       ${dubbi.length ? `<details class="imp-dubbi" open><summary><b>${dubbi.length} sfridi da controllare</b></summary><p class="calc">Puoi correggerli ora. Quelli caricati restano anche nella scheda “Da verificare”.</p>${dubbi.map(scheda).join('')}</details>` : ''}
       <fieldset class="imp-modo"><legend>Cosa faccio con gli sfridi già presenti (${S.lots.length})?</legend>
         <label><input type="radio" name="modo" value="aggiungi" checked> <span><b>Li tengo</b> e aggiungo questi</span></label>
-        <label><input type="radio" name="modo" value="sostituisci"> <span><b>Cancello tutto</b> (sfridi e movimenti) e carico solo questi. L'inventario non si tocca.</span></label>
+        <label><input type="radio" name="modo" value="vecchi"> <span><b>Cancello i vecchi</b> e carico questi. <b>Tengo quelli creati dall'inventario (${daInv})</b>.</span></label>
+        <label><input type="radio" name="modo" value="sostituisci"> <span><b>Cancello tutto</b>, anche quelli creati dall'inventario, e carico solo questi.</span></label>
       </fieldset>
       <label class="imp-check" id="impDoppiBox"${doppi ? '' : ' hidden'}><input type="checkbox" id="impDoppi" checked> <span>Salta gli sfridi identici a quelli già a magazzino (${doppi})</span></label>
-      <div class="notice" id="impAvviso" hidden>Si cancellano <b>tutti gli sfridi (${S.lots.length})</b> e tutti i loro movimenti${daInv ? `, compresi <b>quelli creati dall'inventario (${daInv})</b>` : ''}. Prima scarico da sola una copia in Excel.</div>
+      <div class="notice" id="impAvviso" hidden></div>
       <div class="err" id="impErr"></div>
       <div class="actions"><button class="btn ghost" type="button" data-close>Annulla</button><button class="btn primary" type="button" id="impOk"></button></div>`);
     const q = s => modal.querySelector(s);
@@ -212,9 +223,13 @@
     }).filter(Boolean);
     const ok = q('#impOk');
     const aggiorna = () => {
-      const s = modo() === 'sostituisci';
-      q('#impAvviso').hidden = !s; q('#impDoppiBox').hidden = s || !doppi;
-      ok.textContent = (s ? 'Cancella tutto e carica ' : 'Carica ') + scelti().length + ' sfridi';
+      const m = modo(), cancella = m !== 'aggiungi';
+      q('#impAvviso').hidden = !cancella; q('#impDoppiBox').hidden = cancella || !doppi;
+      q('#impAvviso').innerHTML = (m === 'vecchi'
+        ? `Si cancellano <b>${S.lots.length - daInv} sfridi</b> con i loro movimenti e <b>ne restano ${daInv}</b> creati dall'inventario (compresi i loro avanzi).`
+        : `Si cancellano <b>tutti gli sfridi (${S.lots.length})</b> e tutti i loro movimenti${daInv ? `, compresi <b>quelli creati dall'inventario (${daInv})</b>` : ''}.`)
+        + ' L\'inventario non si tocca. Prima scarico da sola una copia in Excel.';
+      ok.textContent = ({aggiungi: 'Carica ', vecchi: 'Cancella i vecchi e carica ', sostituisci: 'Cancella tutto e carica '})[m] + scelti().length + ' sfridi';
     };
     modal.addEventListener('change', aggiorna, {signal: modalAC.signal});
     aggiorna();
@@ -225,17 +240,17 @@
       const male = righe.find(l => !l.grado || !(l.lunghezza > 0) || !(l.pezzi >= 1));
       if (male) { err.textContent = `Completa materiale, lunghezza e pezzi di ${male.descrizione} ${mis(male)}, oppure togli la spunta.`; return; }
       if (!righe.length) { err.textContent = 'Non c\'è nessuno sfrido da caricare.'; return; }
-      const sost = modo() === 'sostituisci';
+      const sost = modo() !== 'aggiungi', tieni = modo() === 'vecchi';
       ok.disabled = true; ok.textContent = 'Salvataggio…';
       try {
         if (sost && S.lots.length && !await exportAll()) throw new Error('Non sono riuscito a scaricare la copia in Excel: non ho cancellato niente.');
-        const res = await rpc('importa_sfridi', {p_lotti: righe, p_sostituisci: sost, p_op: op});
+        const res = await rpc('importa_sfridi', {p_lotti: righe, p_sostituisci: sost, p_op: op, ...(tieni ? {p_tieni_inventario: true} : {})});
         closeModal();
-        toast(sost ? `Magazzino ripartito da zero: ${res.caricati} sfridi caricati` : `${res.caricati} sfridi caricati`);
+        toast(tieni ? `Vecchi sfridi cancellati, tenuti quelli dell'inventario: ${res.caricati} sfridi caricati` : sost ? `Magazzino ripartito da zero: ${res.caricati} sfridi caricati` : `${res.caricati} sfridi caricati`);
         refresh('lotti', 'movimenti');
       } catch (e) {
         err.textContent = /importa_sfridi|schema cache|Could not find the function/i.test(String(e.message || ''))
-          ? 'Manca l\'aggiornamento 011 del database: va eseguito una volta nel SQL Editor di Supabase (vedi README).' : errMsg(e);
+          ? `Manca l'aggiornamento ${tieni ? '012' : '011'} del database: va eseguito una volta nel SQL Editor di Supabase (vedi README).` : errMsg(e);
         ok.disabled = false; aggiorna();
       }
     };

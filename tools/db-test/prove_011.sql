@@ -32,6 +32,16 @@ select 'copia: ' || jsonb_array_length(lotti_prima) || ' lotti, ' || jsonb_array
 select 'righe inventario intatte: ' || count(*) || ' ' || max(stato) from inventario_righe;
 select importa_sfridi('[{"forma":"TUBO","grado":"PP","diam_est":30,"diam_int":10,"lunghezza":500,"pezzi":1}]');
 select 'dopo aggiunta: ' || count(*) from lotti;
+-- 012: tieni quelli dell'inventario e i loro avanzi
+reset role;
+update inventario_righe set motivo_differenza = null;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
+select crea_sfridi_da_inventario((select id from inventario_righe limit 1), 0, '[{"forma":"TONDO","grado":"PP","diam_est":40,"lunghezza":900}]');
+select preleva((select codice from lotti where origine_tipo = 'inventario'), 1, p_avanzo => '{"lunghezza":400}');
+select importa_sfridi('[{"forma":"TONDO","grado":"PP","diam_est":30,"lunghezza":500,"pezzi":1}]', true, null, true);
+select 'tenuti: ' || origine_tipo || ' ' || lunghezza || ' x' || pezzi from lotti order by creato_il, codice;
+select 'movimenti rimasti: ' || count(*) from movimenti;
 reset role;
 set role anon;
 do $$ begin perform importa_sfridi('[]'); raise exception 'DOVEVA FALLIRE'; exception when insufficient_privilege then raise notice 'OK anonimo rifiutato'; end $$;
